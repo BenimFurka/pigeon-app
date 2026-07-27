@@ -1,9 +1,10 @@
 import { writable } from 'svelte/store';
 import type { ApiResponse, AuthResponse } from '$lib/types/models';
-import { makeRequest } from '$lib/api';
+import { makeRequest, isNetworkError, isAuthError, ApiRequestError } from '$lib/api';
 
 export const loggedIn = writable<boolean>(false);
 export const authError = writable<string | null>(null);
+export const authNetworkDegraded = writable<boolean>(false);
 
 export const emailForVerification = writable<string>('');
 export const needsEmailVerification = writable<boolean>(false);
@@ -69,6 +70,7 @@ export async function verifyPasswordReset(email: string, code: string, new_passw
 }
 
 export async function logout() {
+    authNetworkDegraded.set(false);
     loggedIn.set(false);
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
@@ -118,30 +120,58 @@ export function shouldRefreshTokens(): boolean {
     return Date.now() - parseInt(lastUpdate, 10) > thirtyMinutes;
 }
 
-export async function refreshTokens() {
+export type RefreshTokensResult = 'ok' | 'network' | 'invalid' | 'missing';
+
+export async function refreshTokens(): Promise<RefreshTokensResult> {
+    const refreshToken = localStorage.getItem('refresh_token');
+    if (!refreshToken) {
+        loggedIn.set(false);
+        return 'missing';
+    }
+
     try {
-        const refreshToken = localStorage.getItem('refresh_token');
-        if (!refreshToken) {
-            loggedIn.set(false);
-            return;
+        const response = await makeRequest<AuthResponse>(
+            'auth/refresh',
+            { data: { refresh_token: refreshToken } },
+            false,
+            'POST'
+        );
+
+        if (response?.data?.access_token) {
+            localStorage.setItem('access_token', response.data.access_token);
+            if (response.data.refresh_token) {
+                localStorage.setItem('refresh_token', response.data.refresh_token);
+            }
+            updateTokenTimestamp();
+            authNetworkDegraded.set(false);
+            loggedIn.set(true);
+            return 'ok';
         }
 
-        const { response } = await makeAuthRequest<AuthResponse>('auth/refresh', { data: { refresh_token: refreshToken } });
-        
-        if (response && response.data) {
-            if (response.data.access_token) {
-                localStorage.setItem('access_token', response.data.access_token);
-                loggedIn.set(true);
-            } else {
-                throw new Error('Invalid token data');
-            }
-        } else {
-            throw new Error('Refresh failed');
-        }
+        throw new ApiRequestError('Invalid token data', 'auth');
     } catch (error) {
-        console.error('Token refresh failed:', error);        
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        loggedIn.set(false);
+        console.error('Token refresh failed:', error);
+
+        if (isNetworkError(error)) {
+            authNetworkDegraded.set(true);
+            if (localStorage.getItem('access_token') || localStorage.getItem('refresh_token')) {
+                loggedIn.set(true);
+            }
+            return 'network';
+        }
+
+        if (isAuthError(error)) {
+            localStorage.removeItem('access_token');
+            localStorage.removeItem('refresh_token');
+            authNetworkDegraded.set(false);
+            loggedIn.set(false);
+            return 'invalid';
+        }
+
+        authNetworkDegraded.set(true);
+        if (localStorage.getItem('access_token') || localStorage.getItem('refresh_token')) {
+            loggedIn.set(true);
+        }
+        return 'network';
     }
 }

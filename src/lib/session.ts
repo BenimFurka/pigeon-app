@@ -1,5 +1,5 @@
 import { get } from 'svelte/store';
-import { loggedIn, refreshTokens, shouldRefreshTokens } from '$lib/stores/auth';
+import { loggedIn, refreshTokens, shouldRefreshTokens, authNetworkDegraded } from '$lib/stores/auth';
 import { typing } from '$lib/stores/typing';
 import { presence } from '$lib/stores/presence';
 import { reactions } from '$lib/stores/reactions';
@@ -12,8 +12,10 @@ import { queryClient } from '$lib/query';
 import { messageKeys } from '$lib/queries/messages';
 import { chatKeys } from '$lib/queries/chats';
 import { profileKeys } from '$lib/queries/profile';
-import { makeRequest } from '$lib/api';
+import { makeRequest, isNetworkError } from '$lib/api';
 import { notificationService } from '$lib/notificationService';
+import { clearPersistedQueryCache } from '$lib/query-persist';
+import { clearMediaCache } from '$lib/media-cache';
 
 const TOKEN_REFRESH_INTERVAL = 30 * 60 * 1000;
 
@@ -96,15 +98,32 @@ export class Session {
             return;
         }
 
+        loggedIn.set(true);
+
         try {
             const needsRefresh = !localStorage.getItem('access_token') || shouldRefreshTokens();
             if (needsRefresh && localStorage.getItem('refresh_token')) {
-                await refreshTokens();
+                const result = await refreshTokens();
+                if (result === 'invalid' || result === 'missing') {
+                    this.clearSession();
+                    return;
+                }
             }
+
             await this.initializeAuthenticatedSession();
         } catch (error) {
             console.error('Error initializing authenticated session:', error);
-            this.clearSession();
+            if (isNetworkError(error)) {
+                authNetworkDegraded.set(true);
+                this.setupTokenRefresh();
+                return;
+            }
+            if (!this.hasValidTokens()) {
+                this.clearSession();
+            } else {
+                authNetworkDegraded.set(true);
+                this.setupTokenRefresh();
+            }
         }
     }
 
@@ -115,7 +134,12 @@ export class Session {
 
         const token = this.getAccessToken();
         if (token) {
-            await wsService.connect(token);
+            try {
+                await wsService.connect(token);
+            } catch (error) {
+                console.warn('WebSocket connect failed (session kept):', error);
+                authNetworkDegraded.set(true);
+            }
         }
 
         this.setupTokenRefresh();
@@ -506,12 +530,23 @@ export class Session {
     private setupTokenRefresh(): void {
         this.clearTokenRefresh();
         this.tokenRefreshInterval = setInterval(async () => {
-            if (this.hasValidTokens()) {
-                try {
-                    await refreshTokens();
-                } catch (error) {
-                    console.error('Failed to refresh tokens:', error);
+            if (!this.hasValidTokens()) return;
+            try {
+                const result = await refreshTokens();
+                if (result === 'invalid' || result === 'missing') {
                     this.clearSession();
+                    return;
+                }
+                if (result === 'ok') {
+                    const token = this.getAccessToken();
+                    if (token && wsService.getStatus() !== 'connected' && wsService.getStatus() !== 'connecting') {
+                        void wsService.connect(token).catch(() => {});
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to refresh tokens:', error);
+                if (!isNetworkError(error)) {
+                    console.warn('Token refresh error kept session for offline use');
                 }
             }
         }, TOKEN_REFRESH_INTERVAL);
@@ -531,7 +566,7 @@ export class Session {
     }
 
     private hasValidTokens(): boolean {
-        return !!(localStorage.getItem('access_token') && localStorage.getItem('refresh_token'));
+        return !!(localStorage.getItem('access_token') || localStorage.getItem('refresh_token'));
     }
 
     private clearTokenRefresh(): void {
@@ -553,6 +588,9 @@ export class Session {
         localStorage.removeItem('refresh_token');
 
         queryClient.clear();
+        void clearPersistedQueryCache();
+        void clearMediaCache();
+        authNetworkDegraded.set(false);
         loggedIn.set(false);
     }
 

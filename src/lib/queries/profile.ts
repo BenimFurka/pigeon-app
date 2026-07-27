@@ -37,7 +37,7 @@ export function useProfile(id: number, options?: { enabled?: boolean }) {
       return res.data;
     },
     staleTime: 5 * 60 * 1000,
-    gcTime: 10 * 60 * 1000,
+    gcTime: 1000 * 60 * 60 * 24 * 7,
     enabled: (options?.enabled !== false) && get(loggedIn),
   });
 }
@@ -51,7 +51,7 @@ export function useCurrentProfile() {
       return res.data;
     },
     staleTime: 5 * 60 * 1000,
-    gcTime: 10 * 60 * 1000,
+    gcTime: 1000 * 60 * 60 * 24 * 7,
     enabled: get(loggedIn),
   });
 }

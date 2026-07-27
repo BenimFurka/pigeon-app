@@ -2,7 +2,8 @@
     import { onMount, onDestroy, createEventDispatcher } from 'svelte';
     import { Download, X, Play, Pause, Volume2, VolumeX, Maximize2, Minimize2 } from 'lucide-svelte';
     import type { MessageMedia, PhotoMedia, VideoMedia, GifMedia, StickerMedia, AudioMedia, VoiceMedia, DocumentMedia } from '$lib/types/models';
-    import { getServerUrl } from '$lib/config';
+    import { resolveMediaUrl, toAbsoluteMediaUrl } from '$lib/media-cache';
+    import { getMediaFileUrl } from '$lib/utils/media';
     import { _ } from 'svelte-i18n';
 
     // Props
@@ -33,6 +34,8 @@
     let isDragging = false;
     let showControls = true;
     let controlsTimeout: NodeJS.Timeout;
+    let fileUrl = '';
+    let resolveToken = 0;
 
     // DOM refs
     let videoElement: HTMLVideoElement;
@@ -42,8 +45,10 @@
 
     // Computed values
     $: fileType = getFileType();
-    $: fileUrl = getFileUrl();
     $: progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+    $: if (open && media) {
+        void resolveViewerUrl(media);
+    }
 
     // Lifecycle hooks
     onMount(() => {
@@ -330,44 +335,23 @@
     }
 
     // Utility functions
-    function getUrl(path: string): string {
-        const baseUrl = getServerUrl();
-        const cleanPath = path.startsWith('/') ? path.slice(1) : path;
-        return `${baseUrl}/${cleanPath}`;
-    }
+    async function resolveViewerUrl(current: MessageMedia) {
+        const token = ++resolveToken;
+        const path = getMediaFileUrl(current);
+        if (!path) {
+            if (token === resolveToken) fileUrl = '';
+            return;
+        }
 
-    function getFileUrl(): string {
-        switch (media.type) {
-            case 'Photo': {
-                const photo = media as PhotoMedia;
-                return getUrl(photo.file_url);
-            }
-            case 'Video': {
-                const video = media as VideoMedia;
-                return getUrl(video.file_url);
-            }
-            case 'Gif': {
-                const gif = media as GifMedia;
-                return getUrl(gif.file_url);
-            }
-            case 'Sticker': {
-                const sticker = media as StickerMedia;
-                return getUrl(sticker.file_url);
-            }
-            case 'Audio': {
-                const audio = media as AudioMedia;
-                return getUrl(audio.file_url);
-            }
-            case 'Voice': {
-                const voice = media as VoiceMedia;
-                return getUrl(voice.file_url);
-            }
-            case 'Document': {
-                const doc = media as DocumentMedia;
-                return getUrl(doc.file_url);
-            }
-            default:
-                return '';
+        const absolute = toAbsoluteMediaUrl(path);
+        if (token === resolveToken) fileUrl = absolute;
+
+        try {
+            const resolved = await resolveMediaUrl(path);
+            if (token === resolveToken) fileUrl = resolved;
+        } catch (err) {
+            console.warn('MediaViewer: failed to resolve cached media', err);
+            if (token === resolveToken) fileUrl = absolute;
         }
     }
 

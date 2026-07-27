@@ -3,6 +3,68 @@ import type { ApiResponse, ApiError, UserPublic, NewsResponse, News } from "$lib
 import { getApiUrl } from "$lib/config";
 import { getIsTauriEnvironment } from "$lib/tauri-env";
 
+export type ApiErrorKind = 'network' | 'auth' | 'http' | 'unknown';
+
+export class ApiRequestError extends Error {
+    readonly kind: ApiErrorKind;
+    readonly status?: number;
+
+    constructor(message: string, kind: ApiErrorKind = 'unknown', status?: number) {
+        super(message);
+        this.name = 'ApiRequestError';
+        this.kind = kind;
+        this.status = status;
+    }
+}
+
+export function isNetworkError(err: unknown): boolean {
+    if (err instanceof ApiRequestError) {
+        return err.kind === 'network';
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return true;
+    }
+    if (err instanceof TypeError) {
+        return true;
+    }
+    if (err instanceof Error) {
+        const msg = err.message.toLowerCase();
+        return (
+            msg.includes('failed to fetch') ||
+            msg.includes('networkerror') ||
+            msg.includes('network request failed') ||
+            msg.includes('load failed') ||
+            msg.includes('connection refused') ||
+            msg.includes('connection reset') ||
+            msg.includes('timed out') ||
+            msg.includes('timeout') ||
+            msg.includes('error sending request') ||
+            msg.includes('dns') ||
+            msg.includes('name or service not known')
+        );
+    }
+    return false;
+}
+
+export function isAuthError(err: unknown): boolean {
+    if (err instanceof ApiRequestError) {
+        return err.kind === 'auth' || err.status === 401 || err.status === 403;
+    }
+    return false;
+}
+
+function toApiRequestError(err: unknown, fallback = 'Request failed'): ApiRequestError {
+    if (err instanceof ApiRequestError) {
+        return err;
+    }
+    if (isNetworkError(err)) {
+        const message = err instanceof Error ? err.message : 'Network unavailable';
+        return new ApiRequestError(message, 'network');
+    }
+    const message = err instanceof Error ? err.message : fallback;
+    return new ApiRequestError(message, 'unknown');
+}
+
 export async function makeRequest<T = any>(
     endpoint: string, 
     body?: any, 
@@ -35,47 +97,84 @@ export async function makeRequest<T = any>(
             }
 
             const { invoke } = await import('@tauri-apps/api/core');
-            const res: ApiResponse<T> | string = await invoke('make_request', {
-                options
-            });
+            let res: ApiResponse<T> | string;
+            try {
+                res = await invoke('make_request', {
+                    options
+                });
+            } catch (invokeErr) {
+                throw toApiRequestError(invokeErr);
+            }
 
             if (typeof res === "string") {
-                throw new Error(res);
+                throw toApiRequestError(new Error(res));
             }
 
             if (isApiError(res)) {
-                throw new Error(res.error?.message || 'Request failed');
+                const status = (res.error as any)?.code === 'UNAUTHORIZED' ? 401 : undefined;
+                const kind: ApiErrorKind = status === 401 || status === 403 ? 'auth' : 'http';
+                throw new ApiRequestError(res.error?.message || 'Request failed', kind, status);
             }
 
             return res;
 
         } else {
-            const res = await fetch(getApiUrl(endpoint), {
-                method: method || 'POST',
-                headers: headers,
-                body: body ? JSON.stringify(body) : undefined
-            });
+            let res: Response;
+            try {
+                res = await fetch(getApiUrl(endpoint), {
+                    method: method || 'POST',
+                    headers: headers,
+                    body: body ? JSON.stringify(body) : undefined
+                });
+            } catch (fetchErr) {
+                throw toApiRequestError(fetchErr);
+            }
 
             if (res.status === 204) {
                 return { data: null } as ApiResponse<T>;
             }
 
-            const data: ApiResponse<T> = await res.json();
+            let data: ApiResponse<T>;
+            try {
+                data = await res.json();
+            } catch {
+                if (!res.ok) {
+                    const kind: ApiErrorKind =
+                        res.status === 401 || res.status === 403 ? 'auth' : 'http';
+                    throw new ApiRequestError(
+                        `HTTP ${res.status}: ${res.statusText}`,
+                        kind,
+                        res.status
+                    );
+                }
+                throw new ApiRequestError('Invalid JSON response', 'unknown', res.status);
+            }
 
             if (isApiError(data)) {
-                throw new Error(data.error?.message || 'Request failed');
+                const kind: ApiErrorKind =
+                    res.status === 401 || res.status === 403 ? 'auth' : 'http';
+                throw new ApiRequestError(
+                    data.error?.message || 'Request failed',
+                    kind,
+                    res.status
+                );
             }
 
             if (!res.ok) {
-                throw new Error(data.error?.message || `HTTP ${res.status}: ${res.statusText}`);
+                const kind: ApiErrorKind =
+                    res.status === 401 || res.status === 403 ? 'auth' : 'http';
+                throw new ApiRequestError(
+                    data.error?.message || `HTTP ${res.status}: ${res.statusText}`,
+                    kind,
+                    res.status
+                );
             }
 
             return data;
         }
     } catch (err) {
         console.error(err);
-        const errorMessage = err instanceof Error ? err.message : 'Request failed';
-        throw new Error(errorMessage);
+        throw toApiRequestError(err);
     }
 }
 

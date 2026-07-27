@@ -77,6 +77,8 @@
     $: firstUnreadMessageId = lastReadMessageId != null
         ? (messageList.find((m) => m.id > 0 && m.id > lastReadMessageId! && m.sender_id !== $profileQuery.data?.id)?.id ?? null)
         : null;
+    $: messagesError = messagesQuery && $messagesQuery?.error ? String($messagesQuery.error) : null;
+    $: messagesLoading = Boolean(messagesQuery && $messagesQuery?.isLoading);
 
     // Reactive statements
     $: if (chatId && messagesQuery) {
@@ -356,13 +358,7 @@
             <p>{emptyText.title}</p>
             <p class="hint">{emptyText.hint}</p>
         </div>
-    {:else if messageList.length === 0 && !(messagesQuery && $messagesQuery?.isLoading)}
-        {@const emptyText = getEmptyStateText()}
-        <div class="empty-state">
-            <p>{emptyText.title}</p>
-            <p class="hint">{emptyText.hint}</p>
-        </div>
-    {:else if !(messagesQuery && $messagesQuery?.isLoading) && !(chatId === null) && !(messageList.length === 0)}
+    {:else if messageList.length > 0}
         {#each groupedMessages as group (group.dateHeader)}
             <div class="date-header">
                 <span class="date-text">{group.dateHeader}</span>
@@ -402,11 +398,21 @@
                 />
             {/each}
         {/each}
-    
-    {:else if messagesQuery && $messagesQuery?.isLoading}
+    {:else if messagesLoading}
         <div class="empty-state">
             <p>{$_('message_list.loading_messages')}</p>
-        </div>    
+        </div>
+    {:else if messagesError}
+        <div class="empty-state">
+            <p>{$_('message_list.load_error')}</p>
+            <p class="hint">{$_('message_list.load_error_hint')}</p>
+        </div>
+    {:else}
+        {@const emptyText = getEmptyStateText()}
+        <div class="empty-state">
+            <p>{emptyText.title}</p>
+            <p class="hint">{emptyText.hint}</p>
+        </div>
     {/if}
 </div>
 

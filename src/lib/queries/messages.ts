@@ -79,7 +79,7 @@ export function useMessages(
       return fetchMessages(chatId, options?.params);
     },
     staleTime: 60_000,
-    gcTime: 5 * 60_000,
+    gcTime: 1000 * 60 * 60 * 24 * 7,
     enabled: (options?.enabled !== false) && get(loggedIn),
   });
 }

@@ -35,7 +35,7 @@ export function useChats(options?: { enabled?: boolean }) {
       return res.data;
     },
     staleTime: 60_000,
-    gcTime: 5 * 60_000,
+    gcTime: 1000 * 60 * 60 * 24 * 7,
     enabled: (options?.enabled !== false) && get(loggedIn),
   });
 }
@@ -65,7 +65,7 @@ export function useChat(chatId: number, options?: { enabled?: boolean }) {
       return res.data;
     },
     staleTime: 60_000,
-    gcTime: 5 * 60_000,
+    gcTime: 1000 * 60 * 60 * 24 * 7,
     enabled: (options?.enabled !== false) && get(loggedIn),
   });
 }
@@ -119,7 +119,7 @@ export function useChatMembers(chatId: number, options?: { enabled?: boolean }) 
       return res.data;
     },
     staleTime: 60_000,
-    gcTime: 5 * 60_000,
+    gcTime: 1000 * 60 * 60 * 24 * 7,
     enabled: (options?.enabled !== false) && get(loggedIn),
   });
 }

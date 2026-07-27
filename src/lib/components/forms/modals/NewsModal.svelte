@@ -58,7 +58,7 @@
                 <MediaList media={news.media} currentUserId={null} message={null} />
             </div>
         {/if}
-        <div class="news-text" role="button" tabindex="0" on:click|stopPropagation={handleSpoilerClick} on:keydown={(e) => e.key === 'Enter' && handleSpoilerClick(e)}>
+        <div class="news-text markdown-content" role="button" tabindex="0" on:click|stopPropagation={handleSpoilerClick} on:keydown={(e) => e.key === 'Enter' && handleSpoilerClick(e)}>
             {@html renderedContent}
         </div>
     </div>
@@ -90,9 +90,5 @@
 
     .media-section {
         width: 100%;
-    }
-
-    .news-text {
-        @extend .markdown-content;
     }
 </style>

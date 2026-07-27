@@ -53,6 +53,7 @@
 		"@types/markdown-it": "^14.1.2",
 		"codemirror-markdown-hybrid": "^1.2.2",
 		"highlight.js": "^11.11.1",
+		"idb-keyval": "^6.3.0",
 		"katex": "^0.18.1",
 		"lucide-svelte": "^0.575.0",
 		"markdown-it": "^14.1.1",

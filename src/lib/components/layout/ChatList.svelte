@@ -6,6 +6,12 @@
     import { createEventDispatcher, onMount } from 'svelte';
     import { chatNavigationTarget, clearChatOpenRequest } from '$lib/stores/chatNavigation';
     import { _ } from 'svelte-i18n';
+    import { queryClient } from '$lib/query';
+    import { messageKeys } from '$lib/queries/messages';
+    import { fetchMessages } from '$lib/queries/messages';
+    import { profileKeys } from '$lib/queries/profile';
+    import { get } from 'svelte/store';
+    import { loggedIn } from '$lib/stores/auth';
 
     // Props
     export let selectedChatId: number | null = null;
@@ -23,6 +29,8 @@
     // State
     let pendingChatId: number | null = null;
     let lastHandledRequestId = 0;
+    let prefetchedChats = new Set<number>();
+    const PREFETCH_CHAT_COUNT = 5;
 
     // Computed values
     $: chatList = Array.from(
@@ -34,13 +42,86 @@
         const bTime = new Date(b.last_message?.created_at || 0).getTime();
         return bTime - aTime;
     });
-    $: isLoading = $chatsQuery?.isLoading;
+    $: isLoading = Boolean($chatsQuery?.isLoading);
     $: error = $chatsQuery?.error ? String($chatsQuery.error) : null;
+    $: hasCachedChats = chatList.length > 0;
     $: searchActive = searchQuery.trim().length >= 2;
 
     // Reactive statements
     $: if (pendingChatId !== null && chatList.length) {
         trySelectChatById(pendingChatId);
+    }
+
+    $: if (chatList.length > 0 && get(loggedIn)) {
+        const chatsToPrefetch = chatList
+            .filter(chat => chat.id > 0 && !prefetchedChats.has(Number(chat.id)))
+            .slice(0, PREFETCH_CHAT_COUNT);
+
+        if (chatsToPrefetch.length > 0) {
+            void (async () => {
+                for (const chat of chatsToPrefetch) {
+                    const chatId = Number(chat.id);
+                    if (prefetchedChats.has(chatId)) continue;
+
+                    const existing = queryClient.getQueryData(messageKeys.list(chatId));
+                    if (existing) {
+                        prefetchedChats.add(chatId);
+                        continue;
+                    }
+
+                    try {
+                        await queryClient.prefetchQuery({
+                            queryKey: messageKeys.list(chatId),
+                            queryFn: () => fetchMessages(chatId, { limit: 50 }),
+                            staleTime: 60_000,
+                        });
+                        prefetchedChats.add(chatId);
+
+                        if (chat.other_user?.id) {
+                            const userId = Number(chat.other_user.id);
+                            const existingProfile = queryClient.getQueryData(profileKeys.detail(userId));
+                            if (!existingProfile) {
+                                try {
+                                    await queryClient.prefetchQuery({
+                                        queryKey: profileKeys.detail(userId),
+                                        queryFn: async () => {
+                                            const res = await (await import('$lib/api')).makeRequest(`users/${userId}`, null, true, 'GET');
+                                            if (!res.data) throw new Error('No profile data');
+                                            return res.data;
+                                        },
+                                        staleTime: 5 * 60_000,
+                                    });
+                                } catch (e) {
+                                    console.debug(`Failed to prefetch profile ${userId}:`, e);
+                                }
+                            }
+                        }
+
+                        if (chat.last_user?.id) {
+                            const lastUserId = Number(chat.last_user.id);
+                            const existingProfile = queryClient.getQueryData(profileKeys.detail(lastUserId));
+                            if (!existingProfile) {
+                                try {
+                                    await queryClient.prefetchQuery({
+                                        queryKey: profileKeys.detail(lastUserId),
+                                        queryFn: async () => {
+                                            const res = await (await import('$lib/api')).makeRequest(`users/${lastUserId}`, null, true, 'GET');
+                                            if (!res.data) throw new Error('No profile data');
+                                            return res.data;
+                                        },
+                                        staleTime: 5 * 60_000,
+                                    });
+                                } catch (e) {
+                                    console.debug(`Failed to prefetch profile ${lastUserId}:`, e);
+                                }
+                            }
+                        }
+                    } catch (e) {
+                        console.debug(`Failed to prefetch chat ${chatId}:`, e);
+                    }
+                }
+            })();
+        }
     }
 
     // Lifecycle hooks
@@ -179,13 +260,9 @@
             {/if}
         {/if}
     {:else}
-        {#if isLoading}
+        {#if isLoading && !hasCachedChats}
             <div class="loading">{$_('chat_list.loading_chats')}</div>
-        {:else if error}
-            <div class="error">{error}</div>
-        {:else if chatList.length === 0}
-            <div class="empty">{$_('chat_list.no_chats')}</div>
-        {:else}
+        {:else if hasCachedChats}
             {#each chatList as chat (chat.id)}
                 <ChatElement 
                     chat={chat}
@@ -193,6 +270,10 @@
                     on:select={handleSelect}
                 />
             {/each}
+        {:else if error}
+            <div class="error">{error}</div>
+        {:else}
+            <div class="empty">{$_('chat_list.no_chats')}</div>
         {/if}
     {/if}
 </div>

@@ -50,7 +50,8 @@ export function extractPollFromMessage(message: Message): { poll: Poll; options:
     is_quiz: pollMediaData.is_quiz,
     explanation: pollMediaData.explanation || null,
     is_closed: false,
-    created_at: message.created_at
+    created_at: message.created_at,
+    allow_revote: pollMediaData.allow_revote
   };
   
   const options: PollOption[] = pollMediaData.options.map((opt) => ({
@@ -120,7 +121,7 @@ export function usePoll(messageId: number, options?: { enabled?: boolean }) {
       return fetchPoll(messageId);
     },
     staleTime: 60_000,
-    gcTime: 5 * 60_000,
+    gcTime: 1000 * 60 * 60 * 24 * 7,
     enabled: (options?.enabled !== false) && get(loggedIn) && messageId > 0,
   });
 }

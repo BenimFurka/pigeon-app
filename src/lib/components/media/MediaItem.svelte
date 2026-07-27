@@ -3,9 +3,9 @@
     import { createEventDispatcher, onMount } from 'svelte';
     import { _ } from 'svelte-i18n';
     import { Download, Play, MapPin, User, FileText, Volume2, MessageSquare, CheckCircle, XCircle, BarChart3, Loader, CircleAlert, Music } from 'lucide-svelte';
-    import { formatFileSize, formatDuration, isVisualMedia, getMediaFileUrl, getMediaThumbnailUrl, getMediaFileName, getMediaMimeType } from '$lib/utils/media';
+    import { formatFileSize, formatDuration, isVisualMedia, getMediaFileUrl, getMediaThumbnailUrl, getMediaFileName } from '$lib/utils/media';
     import MediaViewer from '$lib/components/forms/modals/MediaViewer.svelte';
-    import { getServerUrl } from '$lib/config';
+    import { resolveMediaUrl, toAbsoluteMediaUrl } from '$lib/media-cache';
     import Poll from '$lib/components/shared/Poll.svelte';
     import { polls } from '$lib/stores/polls';
     import { audioPlayer } from '$lib/stores/audioPlayer';
@@ -29,9 +29,9 @@
     let element: HTMLElement;
 
     // Computed values
-    $: mediaUrl = getUrl(getMediaFileUrl(media));
+    $: mediaUrl = toAbsoluteMediaUrl(getMediaFileUrl(media));
     $: displayUrl = blobUrl || mediaUrl;
-    $: thumbnailUrl = getMediaThumbnailUrl(media) ? getUrl(getMediaThumbnailUrl(media)) : null;
+    $: thumbnailUrl = getMediaThumbnailUrl(media) ? toAbsoluteMediaUrl(getMediaThumbnailUrl(media)!) : null;
     $: isMediaFile = isVisualMedia(media.type);
     $: containerWidth = (isInAlbum && width === null) ? '100%' : (typeof width === 'number' ? `${width}px` : (width || 'auto'));
     $: containerHeight = (isInAlbum && height === null)
@@ -158,7 +158,7 @@
         if (!fileUrl) return;
         
         const link = document.createElement('a');
-        link.href = getUrl(fileUrl);
+        link.href = blobUrl || toAbsoluteMediaUrl(fileUrl);
         link.download = getMediaFileName(media);
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
@@ -177,52 +177,9 @@
         
         try {
             if (isMediaFile) {
-                const response = await fetch(mediaUrl);
-                const contentLength = response.headers.get('content-length');
-                const total = contentLength ? parseInt(contentLength) : 0;
-                
-                if (!response.ok) {
-                    throw new Error(`${$_('attachment_item.load_error')}: ${response.status}`);
-                }
-                
-                const reader = response.body?.getReader();
-                if (!reader) {
-                    throw new Error('Cannot read response body');
-                }
-                
-                let loaded = 0;
-                const chunks: Uint8Array[] = [];
-                
-                while (true) {
-                    const { done, value } = await reader.read();
-                    
-                    if (done) break;
-                    
-                    chunks.push(value);
-                    loaded += value.length;
-                    
-                    if (total > 0) {
-                        progress = Math.round((loaded / total) * 100);
-                    } else {
-                        progress = Math.min(progress + 5, 90);
-                    }
-                }
-                
-                const totalLength = chunks.reduce((acc, chunk) => acc + chunk.length, 0);
-                const result = new Uint8Array(totalLength);
-                let offset = 0;
-                
-                for (const chunk of chunks) {
-                    result.set(chunk, offset);
-                    offset += chunk.length;
-                }
-                
-                const mimeType = getMediaMimeType(media);
-                const blob = new Blob([result], { type: mimeType || 'image/jpeg' });
-                const objectUrl = URL.createObjectURL(blob);
-                
+                progress = 15;
+                const objectUrl = await resolveMediaUrl(getMediaFileUrl(media));
                 blobUrl = objectUrl;
-                
                 progress = 100;
                 completeLoad();
             } else {
@@ -245,13 +202,6 @@
         dispatch('error', { media, error });
     }
 
-    // Utility functions
-    function getUrl(path: string): string {
-        const baseUrl = getServerUrl();
-        const cleanPath = path.startsWith('/') ? path.slice(1) : path;
-        return `${baseUrl}/${cleanPath}`;
-    }
-
     function handleKeydown(event: KeyboardEvent) {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
@@ -262,12 +212,6 @@
     // Lifecycle hooks
     onMount(() => {
         loadMedia();
-        
-        return () => {
-            if (blobUrl) {
-                URL.revokeObjectURL(blobUrl);
-            }
-        };
     });
 
     $: icon = getMediaIcon(media);
