@@ -1,23 +1,29 @@
 import { writable } from 'svelte/store';
 
-export type ChatNavigationRequest = {
+export type ChatOpenRequest = {
     chatId: number;
+    messageId?: number;
     requestId: number;
 };
 
-const chatNavigationStore = writable<ChatNavigationRequest | null>(null);
+const chatOpenStore = writable<ChatOpenRequest | null>(null);
 
 let requestCounter = 0;
 
 export function requestChatOpen(chatId: number) {
     requestCounter += 1;
-    chatNavigationStore.set({ chatId, requestId: requestCounter });
+    chatOpenStore.set({ chatId, requestId: requestCounter });
+}
+
+export function requestChatOpenWithMessage(chatId: number, messageId: number) {
+    requestCounter += 1;
+    chatOpenStore.set({ chatId, messageId, requestId: requestCounter });
 }
 
 export function clearChatOpenRequest() {
-    chatNavigationStore.set(null);
+    chatOpenStore.set(null);
 }
 
 export const chatNavigationTarget = {
-    subscribe: chatNavigationStore.subscribe,
+    subscribe: chatOpenStore.subscribe,
 };

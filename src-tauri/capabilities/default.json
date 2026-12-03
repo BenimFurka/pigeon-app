@@ -9,6 +9,11 @@
     "fs:default",
     "fs:allow-temp-write",
     "fs:allow-remove",
-    "fs:scope-temp"
+    "fs:scope-temp",
+    "gallery:allow-check-permissions",
+    "gallery:allow-request-permissions",
+    "gallery:allow-list-media",
+    "gallery:allow-load-thumbnail",
+    "gallery:allow-read-file"
   ]
 }

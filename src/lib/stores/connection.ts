@@ -5,8 +5,6 @@ function createConnectionStore() {
 	const { subscribe, set } = writable<ConnectionStatus>(wsService.getStatus());
 
 	let unsub: (() => void) | null = null;
-	let onlineUnsub: (() => void) | null = null;
-	let offlineUnsub: (() => void) | null = null;
 
 	function init() {
 		if (typeof window === 'undefined') return;
@@ -26,8 +24,6 @@ function createConnectionStore() {
 
 		window.addEventListener('online', syncBrowserOnline);
 		window.addEventListener('offline', syncBrowserOnline);
-		onlineUnsub = () => window.removeEventListener('online', syncBrowserOnline);
-		offlineUnsub = () => window.removeEventListener('offline', syncBrowserOnline);
 
 		if (!navigator.onLine) {
 			set('disconnected');

@@ -1,7 +1,7 @@
 import { writable, get } from 'svelte/store';
 import type { MessageReaction } from '$lib/types/models';
 
-export type ReactionState = Record<number, MessageReaction[]>;
+export type ReactionState = Partial<Record<number, MessageReaction[]>>;
 
 const { subscribe, set, update } = writable<ReactionState>({});
 
@@ -9,7 +9,7 @@ function isValidMessageId(messageId: number | null | undefined): messageId is nu
     return typeof messageId === 'number' && Number.isFinite(messageId) && messageId > 0;
 }
 
-function addReaction(messageId: number, reaction: MessageReaction) {
+function addReaction(messageId: number, reaction: MessageReaction | null | undefined) {
     if (!isValidMessageId(messageId) || !reaction) return;
     
     update((state) => {
@@ -34,7 +34,7 @@ function removeReaction(messageId: number, reactionId: number) {
     });
 }
 
-function setReactions(messageId: number, reactions: MessageReaction[]) {
+function setReactions(messageId: number, reactions: MessageReaction[] | null | undefined) {
     if (!isValidMessageId(messageId)) return;
     
     update((state) => {

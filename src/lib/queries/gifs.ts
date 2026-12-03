@@ -10,7 +10,7 @@ import {
     recentGifToGifItem,
     type GifListParams,
 } from '$lib/gifs';
-import type { GifItem, RecentGif, RecentGifsResponse, GifMedia } from '$lib/types/models';
+import type { GifItem, RecentGif, RecentGifsResponse, UploadedMedia } from '$lib/types/models';
 import { loggedIn } from '$lib/stores/auth';
 
 export const gifKeys = {
@@ -29,6 +29,23 @@ function getNextPageParam(lastPageCount: number, lastOffset: number): number | u
     return lastOffset + lastPageCount;
 }
 
+function nextPageParam(
+    lastPage: unknown,
+    limit: number,
+    lastPageParam: unknown,
+): number | undefined {
+    const pagination = (lastPage as { pagination?: { has_more?: boolean; count?: number; offset?: number } } | null | undefined)
+        ?.pagination;
+    if (pagination?.has_more && typeof pagination.count === 'number' && typeof pagination.offset === 'number') {
+        return getNextPageParam(pagination.count, pagination.offset);
+    }
+    if (Array.isArray(lastPage)) {
+        const offset = typeof lastPageParam === 'number' ? lastPageParam : 0;
+        return lastPage.length >= limit ? offset + lastPage.length : undefined;
+    }
+    return undefined;
+}
+
 export function useTrendingGifsQuery(options?: GifInfiniteQueryOptions) {
     const limit = options?.limit ?? 24;
     const enabled = (options?.enabled ?? true) && get(loggedIn);
@@ -38,10 +55,7 @@ export function useTrendingGifsQuery(options?: GifInfiniteQueryOptions) {
         queryKey: gifKeys.trending(limit),
         enabled,
         queryFn: async ({ pageParam }) => getTrendingGifs({ limit, offset: pageParam }),
-        getNextPageParam: (lastPage) =>
-            lastPage.pagination?.has_more
-                ? getNextPageParam(lastPage.pagination.count, lastPage.pagination.offset)
-                : undefined,
+        getNextPageParam: (lastPage, _pages, lastPageParam) => nextPageParam(lastPage, limit, lastPageParam),
     });
 }
 
@@ -54,10 +68,7 @@ export function useRecentGifsQuery(options?: GifInfiniteQueryOptions) {
         queryKey: gifKeys.recent(limit),
         enabled,
         queryFn: async ({ pageParam }) => getRecentGifs({ limit, offset: pageParam }),
-        getNextPageParam: (lastPage: RecentGifsResponse) =>
-            lastPage.pagination?.has_more
-                ? getNextPageParam(lastPage.pagination.count, lastPage.pagination.offset)
-                : undefined,
+        getNextPageParam: (lastPage: unknown, _pages, lastPageParam) => nextPageParam(lastPage, limit, lastPageParam),
     });
 }
 
@@ -79,7 +90,7 @@ export function useSearchGifsQuery(termStore: Readable<string>, options?: Search
     const enabledStore = options?.enabled || writable(true);
 
     const queryOptions = derived([termStore, enabledStore], ([$term, $enabled]) => {
-        const term = $term?.trim() ?? '';
+        const term = $term.trim();
         const enabled = $enabled && term.length >= minTermLength && get(loggedIn);
 
         return {
@@ -88,32 +99,26 @@ export function useSearchGifsQuery(termStore: Readable<string>, options?: Search
             enabled,
             queryFn: async ({ pageParam }: { pageParam: number }) =>
                 searchGifs({ query: term, limit, offset: pageParam }),
-            getNextPageParam: (lastPage: Awaited<ReturnType<typeof searchGifs>>) =>
-                lastPage.pagination?.has_more
-                    ? getNextPageParam(lastPage.pagination.count, lastPage.pagination.offset)
-                    : undefined,
+            getNextPageParam: (lastPage: unknown, _pages: unknown[], lastPageParam: unknown) =>
+                nextPageParam(lastPage, limit, lastPageParam),
         };
     });
 
     return createInfiniteQuery(queryOptions);
 }
 
-/**
- * Upload GIF and return GifMedia metadata
- * Use this to prepare a GIF for sending, then use the returned GifMedia in MessageMedia when sending via WebSocket
- */
 export function useUploadGifMutation() {
     const queryClient = useQueryClient();
 
     return createMutation({
-        mutationFn: async (payload: GifItem | RecentGif): Promise<GifMedia> => {
+        mutationFn: async (payload: GifItem | RecentGif): Promise<UploadedMedia> => {
             const isRecentGif = 'gif_id' in payload;
 
             if (isRecentGif) {
-                const recentGif = payload as RecentGif;
+                const recentGif = payload;
                 return uploadGifFromRecent(recentGif);
             } else {
-                const gifItem = payload as GifItem;
+                const gifItem = payload;
                 return uploadGif(gifItem);
             }
         },
@@ -127,10 +132,10 @@ export function useMarkGifRecentMutation() {
     return createMutation({
         mutationFn: async (payload: GifItem | RecentGif) => {
             if ('gif_id' in payload) {
-                const recentGif = payload as RecentGif;
+                const recentGif = payload;
                 return addRecentGif(recentGifToGifItem(recentGif));
             } else {
-                const gifItem = payload as GifItem;
+                const gifItem = payload;
                 return addRecentGif(gifItem);
             }
         },

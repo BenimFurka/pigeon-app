@@ -1,22 +1,22 @@
 <script lang="ts">
     import { session } from '$lib/session';
     import { wsService } from '$lib/ws-service';
-    import type { Message, MessageMedia, GifMedia } from '$lib/types/models';
-    import { createEventDispatcher, onMount, tick } from 'svelte';
+    import type { Message, MessageMedia, PendingAttachment, ChatMember, UploadedMedia } from '$lib/types/models';
+    import { createEventDispatcher } from 'svelte';
     import { Send, Paperclip, ImagePlay, Smile, Maximize2 } from 'lucide-svelte';
     import AttachmentModal from '$lib/components/forms/modals/AttachmentModal.svelte';
     import GifPicker from '$lib/components/media/GifPicker.svelte';
     import EmojiPicker from '$lib/components/media/EmojiPicker.svelte';
     import type { GifItem } from '$lib/types/models';
     import { _ } from 'svelte-i18n';
-    import { getServerUrl, config } from '$lib/config';
-    import { getMediaTypeName } from '$lib/utils/media';
-    import { hotkeys, matchesHotkey, pendingEditMessageId } from '$lib/stores/hotkeys';
-    import { queryClient } from '$lib/query';
-    import { messageKeys } from '$lib/queries/messages';
-    import { useCurrentProfile } from '$lib/queries/profile';
+    import { config } from '$lib/config';
+    import { toAbsoluteMediaUrl } from '$lib/media-cache';
+    import { getMediaTypeName, toOutboundMediaList } from '$lib/utils/media';
+    import { sendMessageWithAttachments } from '$lib/services/messageSender';
+    import { hotkeys } from '$lib/stores/hotkeys';
     import CodeMirrorEditor from '$lib/components/editor/CodeMirrorEditor.svelte';
-    import { md, normalizeMarkdown } from '$lib/utils/markdown';
+    import { renderMarkdownInline } from '$lib/utils/markdown';
+    import { ALL_PERMISSIONS, Permission, hasPermission } from '$lib/utils/permissions';
 
     // Props
     export let chatId: number | null = null;
@@ -27,6 +27,7 @@
         onUserClick: (event: CustomEvent) => void;
     };
     export let allowFullEditor: boolean = true;
+    export let myMembership: ChatMember | undefined = undefined;
     
     // Event dispatcher
     const dispatch = createEventDispatcher();
@@ -43,25 +44,41 @@
     let typingTimeout: ReturnType<typeof setTimeout> | null = null;
     let pastedText = '';
     let pastedFiles: File[] = [];
-
-    const profileQuery = useCurrentProfile();
+    let composerPending: PendingAttachment[] = [];
+    let isSending = false;
 
     // Computed values
     $: replyToMessage = chatContext.replyToMessage;
     $: isMobile = chatContext.isMobile;
     $: showFullEditor = allowFullEditor && $config.app.experimental.enableFullEditor;
     $: sendKeyBinding = $hotkeys.send_message;
+    $: permissionsMask = myMembership?.permissions ?? ALL_PERMISSIONS;
+    $: canAttachFiles = hasPermission(permissionsMask, Permission.SEND_PHOTO)
+        || hasPermission(permissionsMask, Permission.SEND_VIDEO)
+        || hasPermission(permissionsMask, Permission.SEND_AUDIO)
+        || hasPermission(permissionsMask, Permission.SEND_DOCUMENTS);
+    $: canSendGifs = hasPermission(permissionsMask, Permission.SEND_GIFS);
 
-    $: renderedReplyContent = replyToMessage?.content ? (() => {
-        const normalized = normalizeMarkdown(replyToMessage.content);
-        const processed = md.render(normalized).trim().replace(/<\/div>\s*\n/g, '</div>');
-        return processed;
-    })() : '';
+    $: placeholderKey = replyToMessage
+        ? (isMobile ? 'message_input.write_reply_short' : 'message_input.write_reply')
+        : (isMobile ? 'message_input.write_message_short' : 'message_input.write_message');
+    $: renderedReplyContent = replyToMessage?.content ? renderMarkdownInline(replyToMessage.content, { mathPlaceholder: $_('common.formula') }) : '';
+
+    $: mentionItems = (() => {
+        const ctx = chatContext as any;
+        const members = ctx?.chat?.members ?? [];
+        const fromMembers = members
+            .filter((m: any) => m?.username)
+            .map((m: any) => ({ userId: m.user_id, username: m.username, name: m.name ?? null, avatarUrl: m.avatar_url ?? null }));
+        if (fromMembers.length > 0) return fromMembers;
+        const other = ctx?.selectedChat?.other_user;
+        return other?.username
+            ? [{ userId: other.id, username: other.username, name: other.name ?? null, avatarUrl: other.avatar_url ?? null }]
+            : [];
+    })();
 
     function getUrl(path: string): string {
-        const baseUrl = getServerUrl();
-        const cleanPath = path.startsWith('/') ? path.slice(1) : path;
-        return `${baseUrl}/${cleanPath}`;
+        return toAbsoluteMediaUrl(path);
     }
 
     function formatSendKeyHint(binding: any): string {
@@ -77,7 +94,7 @@
     }
 
     export function focus() {
-        editorComponent?.focusEditor();
+        editorComponent.focusEditor();
     }
 
     export function getValue(): string {
@@ -86,22 +103,30 @@
     
     export function setMarkdown(md: string) {
         currentMarkdown = md;
-        editorComponent?.setEditorMarkdown(md);
+        editorComponent.setEditorMarkdown(md);
     }
 
-    export function handleSubmit(attachmentIds?: number[], media?: MessageMedia[]) {
+    export function openComposerWith(content: string, pending: PendingAttachment[]) {
+        if (!content.trim() && pending.length === 0) return;
+        pastedText = content;
+        pastedFiles = [];
+        composerPending = pending;
+        attachmentModalOpen = true;
+    }
+
+    export async function handleSubmit(_attachmentIds?: number[], media?: MessageMedia[]) {
         const content = currentMarkdown.trim();
-        
+
         if (!chatId) {
-            if (!content && !attachmentIds?.length && !media?.length) return;
-            
-            dispatch('ephemeralSend', { content, attachmentIds, media });
-            editorComponent?.clearEditor();
+            if (!content && !media?.length) return;
+
+            dispatch('ephemeralSend', { content, media });
+            editorComponent.clearEditor();
             currentMarkdown = '';
             dispatch('clearReply');
             chatContext.onClearReply();
-            
-            queueMicrotask(() => editorComponent?.focusEditor());
+
+            queueMicrotask(() => editorComponent.focusEditor());
             return;
         }
         
@@ -111,27 +136,35 @@
                 const customMessage = JSON.parse(jsonStr);
                 
                 wsService.send(customMessage);
-                console.log('Custom WebSocket message sent:', customMessage);
-                
-                editorComponent?.clearEditor();
+
+                editorComponent.clearEditor();
                 currentMarkdown = '';
                 dispatch('clearReply');
                 chatContext.onClearReply();
                 
-                queueMicrotask(() => editorComponent?.focusEditor());
+                queueMicrotask(() => editorComponent.focusEditor());
                 return;
             } catch (error) {
                 console.error('Failed to parse custom WebSocket message:', error);
             }
         }
         
-        if (!content && !attachmentIds?.length && !media?.length) {
+        if (!content && !media?.length) {
             return;
         }
 
+        if (isSending) return;
+
+        if (wsService.getStatus() !== 'connected') {
+            console.error('[MessageInput] WebSocket not connected, message not sent');
+            alert($_('message_input.send_failed_not_connected'));
+            return;
+        }
+
+        const replyTo = replyToMessage?.id ?? undefined;
+
         session.addOptimisticMessage(chatId, content, {
-            reply_to: replyToMessage?.id ?? undefined,
-            attachment_ids: attachmentIds?.length ? attachmentIds : undefined,
+            reply_to: replyTo,
             media: media?.length ? media : undefined,
         });
 
@@ -141,18 +174,23 @@
             reply_to: replyToMessage?.id,
         };
 
-        if (attachmentIds?.length) messageData.attachment_ids = attachmentIds;
-        if (media?.length) messageData.media = media;
+        if (media?.length) messageData.media = toOutboundMediaList(media);
 
-        wsService.send({ type: 'send_message', data: messageData });
+        try {
+            await wsService.send({ type: 'send_message', data: messageData });
+        } catch (err) {
+            console.error('[MessageInput] Failed to send message:', err);
+            alert($_('message_input.send_failed_unknown'));
+            return;
+        }
         
-        editorComponent?.clearEditor();
+        editorComponent.clearEditor();
         currentMarkdown = '';
         dispatch('clearReply');
         chatContext.onClearReply();
         
         sendTyping(false);
-        queueMicrotask(() => editorComponent?.focusEditor());
+        queueMicrotask(() => editorComponent.focusEditor());
     }
 
     function handleEditorChange(event: CustomEvent<{ markdown: string }>) {
@@ -176,24 +214,65 @@
         handleSubmit();
     }
 
-    function handleAttachmentSent(event: CustomEvent<{ content: string; media: MessageMedia[] }>) {
-        const { content, media } = event.detail;
-        currentMarkdown = content;
-        editorComponent?.setEditorMarkdown(currentMarkdown);
-        handleSubmit(undefined, media);
+    async function handleAttachmentSent(event: CustomEvent<{ content: string; pending: PendingAttachment[] }>) {
+        const { content, pending } = event.detail;
         attachmentModalOpen = false;
         pastedText = '';
         pastedFiles = [];
+        composerPending = [];
+
+        if (!content && pending.length === 0) return;
+
+        if (!chatId) {
+            dispatch('ephemeralSend', { content, pending });
+            return;
+        }
+
+        if (isSending) return;
+        if (wsService.getStatus() !== 'connected') {
+            console.error('[MessageInput] WebSocket not connected, attachments not sent');
+            alert($_('message_input.send_failed_not_connected'));
+            return;
+        }
+
+        isSending = true;
+        try {
+            await sendMessageWithAttachments({
+                chatId,
+                content,
+                replyTo: replyToMessage?.id ?? undefined,
+                pending,
+            });
+            dispatch('clearReply');
+            chatContext.onClearReply();
+        } catch (err) {
+            console.error('[MessageInput] Failed to send message with attachments:', err);
+        } finally {
+            isSending = false;
+        }
+        queueMicrotask(() => editorComponent.focusEditor());
     }
 
-    function handleGifSelected(event: CustomEvent<{ gif: GifItem; media: GifMedia }>) {
+    function handleModalClose() {
+        attachmentModalOpen = false;
+        pastedText = '';
+        pastedFiles = [];
+        composerPending = [];
+    }
+
+    function handleModalOpenFullEditor(event: CustomEvent<{ content: string; pending: PendingAttachment[] }>) {
+        dispatch('openFullEditor', event.detail);
+    }
+
+    function handleGifSelected(event: CustomEvent<{ gif: GifItem; media: UploadedMedia | null }>) {
         const { gif, media } = event.detail;
+        if (!media) return;
         dispatch('gifSelected', { gif });
         handleSubmit(undefined, [media]);
     }
 
     function openAttachmentModal() {
-        if (chatId) attachmentModalOpen = true;
+        attachmentModalOpen = true;
     }
 
     function toggleGifDropdown(event: MouseEvent) {
@@ -201,32 +280,6 @@
         if (chatId) gifDropdownOpen = !gifDropdownOpen;
     }
     
-    function handleKeyDown(event: KeyboardEvent) {
-        if (
-            matchesHotkey(event, $hotkeys.edit_last_message) &&
-            !currentMarkdown.trim() &&
-            chatId
-        ) {
-            event.preventDefault();
-            requestEditLastMessage();
-        }
-    }
-
-    function requestEditLastMessage() {
-        if (!chatId) return;
-        const myId = $profileQuery?.data?.id;
-        if (myId == null) return;
-
-        const messages = queryClient.getQueryData<Message[]>(messageKeys.list(chatId)) || [];
-        for (let i = messages.length - 1; i >= 0; i--) {
-            const m = messages[i];
-            if (m.sender_id === myId && m.id > 0 && !m.new_chat_members && !m.left_chat_member) {
-                pendingEditMessageId.set(m.id);
-                return;
-            }
-        }
-    }
-
     function toggleEmojiPicker(event: MouseEvent) {
         event.stopPropagation();
         emojiPickerOpen = !emojiPickerOpen;
@@ -235,13 +288,12 @@
 
     function handleEmojiSelect(event: CustomEvent<{ emoji: string }>) {
         currentMarkdown += event.detail.emoji;
-        editorComponent?.setEditorMarkdown(currentMarkdown);
+        editorComponent.setEditorMarkdown(currentMarkdown);
         emojiPickerOpen = false;
-        queueMicrotask(() => editorComponent?.focusEditor());
+        queueMicrotask(() => editorComponent.focusEditor());
     }
 
     function handlePaste(event: ClipboardEvent) {
-        if (!chatId) return;
         const items = event.clipboardData?.items;
         if (!items) return;
 
@@ -259,7 +311,7 @@
             pastedText = currentMarkdown;
             pastedFiles = files;
             currentMarkdown = '';
-            editorComponent?.setEditorMarkdown('');
+            editorComponent.setEditorMarkdown('');
             attachmentModalOpen = true;
         }
     }
@@ -298,13 +350,14 @@
             {/if}
             <div class="reply-info">
                 <span class="reply-label">{$_('message_input.reply_to')}:</span>
-                <div class="reply-content-container markdown-inline">
+                <div class="reply-content-container">
                     <div class="reply-content">
                         {#if replyToMessage.media && replyToMessage.media.length > 0}
                             <em class="attachment-type">{getMediaTypeName(replyToMessage.media[0], $_)}</em>
                         {/if}
                         {#if renderedReplyContent}
-                            <span class="reply-text-content">{@html renderedReplyContent}</span>
+                            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                            <span class="reply-text-content markdown-inline">{@html renderedReplyContent}</span>
                         {/if}
                     </div>
                 </div>
@@ -314,23 +367,25 @@
     {/if}
     
     <div class="input-wrapper" on:paste={handlePaste}>
+        {#if canAttachFiles}
         <button
             class="icon-button"
             on:click={openAttachmentModal}
-            disabled={!chatId}
             title={$_('message_input.attach_file')}
             aria-label={$_('message_input.attach_file')}
             type="button"
         >
             <Paperclip size={18} />
         </button>
+        {/if}
         
         <div class="editor-wrapper">
             
             <CodeMirrorEditor
                 hotkeyAction="send_message"
                 bind:this={editorComponent}
-                placeholder={replyToMessage ? $_('message_input.write_reply') : $_('message_input.write_message')}
+                placeholder={$_(placeholderKey)}
+                mentionCandidatesProp={mentionItems}
                 on:change={handleEditorChange}
                 on:submit={handleEditorSubmit}
             />
@@ -360,7 +415,7 @@
                 <Smile size={18} />
             </button>
             <EmojiPicker
-                isOpen={emojiPickerOpen}
+                open={emojiPickerOpen}
                 isMobile={isMobile}
                 triggerButton={emojiButtonRef}
                 on:close={() => (emojiPickerOpen = false)}
@@ -368,6 +423,7 @@
             />
         </div>
 
+        {#if canSendGifs}
         <div class="gif-button-container">
             <button
                 bind:this={gifButtonRef}
@@ -383,7 +439,7 @@
             
             {#if chatId}
                 <GifPicker
-                    isOpen={gifDropdownOpen}
+                    open={gifDropdownOpen}
                     isMobile={isMobile}
                     triggerButton={gifButtonRef}
                     on:close={() => gifDropdownOpen = false}
@@ -391,15 +447,16 @@
                 />
             {/if}
         </div>
+        {/if}
 
-        <button 
-            class="send-button" 
+        <button
+            class="send-button"
             on:click={(event) => {
                 event.preventDefault();
-                editorComponent?.focusEditor();
+                editorComponent.focusEditor();
                 handleSubmit();
             }}
-            disabled={!currentMarkdown.trim()}
+            disabled={isSending || !currentMarkdown.trim()}
             title={formatSendKeyHint(sendKeyBinding)}
             aria-label={$_('message_input.send_message')}
         >
@@ -407,30 +464,33 @@
         </button>
     </div>
 
-    {#if chatId}
-        <AttachmentModal
-            chatId={chatId}
-            isOpen={attachmentModalOpen}
-            isMobile={isMobile}
-            initialContent={pastedText}
-            initialFiles={pastedFiles}
-            on:close={() => {
-                attachmentModalOpen = false;
-                pastedText = '';
-                pastedFiles = [];
-            }}
-            on:sent={handleAttachmentSent}
-        />
-    {/if}
+    <AttachmentModal
+        open={attachmentModalOpen}
+        allowedPermissions={permissionsMask}
+        {isMobile}
+        initialContent={pastedText}
+        initialFiles={pastedFiles}
+        initialPending={composerPending}
+        allowFullEditor={showFullEditor}
+        on:close={handleModalClose}
+        on:sent={handleAttachmentSent}
+        on:openFullEditor={handleModalOpenFullEditor}
+    />
 </div>
 
 <style lang="scss">
-    @import '../../../styles/markdown/markdown-inline.scss';
-
     .message-input-container {
         display: flex;
         flex-direction: column;
         position: relative;
+    }
+
+    .input-wrapper {
+        display: flex;
+        align-items: flex-end;
+        position: relative;
+        gap: 8px;
+        padding: 12px;
     }
     
     .reply-preview {
@@ -469,26 +529,30 @@
         object-fit: cover;
         flex-shrink: 0;
     }
-    
+
     .reply-content-container {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
+        min-width: 0;
     }
     
     .reply-content {
-        @extend .markdown-inline;
-        
         font-size: 0.85em;
         overflow: hidden;
-        text-overflow: ellipsis;
         white-space: nowrap;
         display: flex;
         align-items: center;
         gap: 4px;
+        min-width: 0;
     }
     
-    .attachment-type { font-style: italic; }
+    .attachment-type { font-style: italic; flex-shrink: 0; }
+
+    .reply-text-content {
+        display: block;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
     
     .cancel-reply {
         background: none;
@@ -498,18 +562,27 @@
         font-size: 20px;
         padding: 0 8px;
         opacity: 0.7;
-        transition: var(--transition);
+        transition: opacity var(--transition-fast);
         flex-shrink: 0;
     }
-    
+
     .cancel-reply:hover { opacity: 1; }
     
-    .input-wrapper {
-        display: flex;
-        gap: 8px;
-        padding: 12px;
-        align-items: flex-end;
-        position: relative;
+    .gif-button-container { position: relative; margin-inline-end: 2px; }
+
+    .full-editor-button {
+        opacity: 0;
+        transition: opacity var(--transition-fast), filter var(--transition-fast),
+            transform var(--transition-fast);
+    }
+
+    .full-editor-button,
+    .full-editor-button:focus-visible {
+        opacity: 0.7;
+    }
+
+    .full-editor-button:hover {
+        opacity: 1;
     }
 
     .editor-wrapper {
@@ -531,7 +604,8 @@
         justify-content: center;
         color: var(--color-text);
         cursor: pointer;
-        transition: var(--transition);
+        transition: opacity var(--transition-fast), transform var(--transition-fast),
+            filter var(--transition-fast);
         flex-shrink: 0;
         opacity: 0.7;
     }
@@ -557,7 +631,9 @@
         justify-content: center;
         color: var(--color-text);
         cursor: pointer;
-        transition: var(--transition);
+        transition: background-color var(--transition-fast), color var(--transition-fast),
+            opacity var(--transition-fast), transform var(--transition-fast),
+            filter var(--transition-fast);
         flex-shrink: 0;
     }
     

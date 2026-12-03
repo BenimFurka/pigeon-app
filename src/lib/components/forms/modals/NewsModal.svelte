@@ -1,14 +1,17 @@
 <script lang="ts">
     import { createEventDispatcher } from 'svelte';
     import Modal from '$lib/components/overlays/Modal.svelte';
+    import ModalActions from '$lib/components/overlays/ModalActions.svelte';
+    import Button from '$lib/components/shared/Button.svelte';
     import type { News } from '$lib/types/models';
     import MediaList from '$lib/components/media/MediaList.svelte';
     import { markNewsAsRead } from '$lib/api';
     import { newsEnabled } from '$lib/stores/news';
-    import { md, normalizeMarkdown } from '$lib/utils/markdown';
+    import { renderMarkdown } from '$lib/utils/markdown';
+    import { _ } from 'svelte-i18n';
 
     // Props
-    export let isOpen = false;
+    export let open: boolean = false;
     export let news: News;
 
     // Event dispatcher
@@ -17,18 +20,15 @@
     }>();
 
     // Computed values
-    $: renderedContent = news.content ? (() => {
-        const normalized = normalizeMarkdown(news.content);
-        const processed = md.render(normalized).trim().replace(/<\/div>\s*\n/g, '</div>');
-        return processed;
-    })() : '';
+    $: renderedContent = news.content ? renderMarkdown(news.content) : '';
 
     function handleSpoilerClick(e: MouseEvent | KeyboardEvent) {
         const target = e.target as HTMLElement;
-        if (target.classList.contains('spoiler')) {
+        const spoiler = target.closest('.spoiler');
+        if (spoiler) {
             e.preventDefault();
             e.stopPropagation();
-            target.classList.toggle('revealed');
+            spoiler.classList.toggle('revealed');
         }
     }
 
@@ -45,54 +45,37 @@
 </script>
 
 <Modal
-    open={isOpen}
+    open={open}
     title={news.title}
     showBack={false}
     maxWidth="600px"
-    zIndex={1500}
     on:close={handleClose}
 >
-    <div class="content">
+    <div class="modal-content">
         {#if news.media && news.media.length > 0}
             <div class="media-section">
                 <MediaList media={news.media} currentUserId={null} message={null} />
             </div>
         {/if}
-        <div class="news-text" role="button" tabindex="0" on:click|stopPropagation={handleSpoilerClick} on:keydown={(e) => e.key === 'Enter' && handleSpoilerClick(e)}>
+        <div class="news-text markdown-content" role="button" tabindex="0" on:click|stopPropagation={handleSpoilerClick} on:keydown={(e) => e.key === 'Enter' && handleSpoilerClick(e)}>
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
             {@html renderedContent}
         </div>
     </div>
 
     <div slot="footer">
-        <div class="footer-field">
-            <button
-                type="button"
-                class="btn outline full"
-                on:click={handleClose}
-            >
-                Close
-            </button>
-        </div>
+        <ModalActions align="stretch">
+            <Button variant="outline" fullWidth on:click={handleClose}>
+                {$_('common.close')}
+            </Button>
+        </ModalActions>
     </div>
 </Modal>
 
 <style lang="scss">
-    @import '../../../../styles/markdown/markdown.scss';
-    @import '../../../../styles/components/modal';
-
-    .footer-field {
-        @extend .footer-field;
-    }
-
-    .content {
-        @extend .modal-content;
-    }
+    @use '../../../../styles/markdown/markdown';
 
     .media-section {
         width: 100%;
-    }
-
-    .news-text {
-        @extend .markdown-content;
     }
 </style>

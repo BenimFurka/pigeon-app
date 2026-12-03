@@ -3,7 +3,7 @@ import { writable, get } from 'svelte/store';
 interface TypingState {
     [chatId: number]: {
         [userId: number]: number;
-    };
+    } | undefined;
 }
 
 const initialState: TypingState = {};
@@ -16,7 +16,7 @@ export function setTyping(chatId: number, userId: number, isTyping: boolean) {
     update(state => {
         if (!isTyping) {
             const chatState = state[chatId];
-            if (!chatState || !chatState[userId]) return state;
+            if (!chatState || !(userId in chatState)) return state;
             
             const newChatState = { ...chatState };
             delete newChatState[userId];

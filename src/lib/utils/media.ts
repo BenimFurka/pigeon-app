@@ -1,4 +1,4 @@
-import type { MessageMedia, PhotoMedia, VideoMedia, DocumentMedia, AudioMedia, VoiceMedia, PollMedia, GeoMedia, ContactMedia, StickerMedia, GifMedia } from '$lib/types/models';
+import type { MessageMedia, OutboundMedia, UploadedMedia } from '$lib/types/models';
 
 export interface MediaLayoutItem {
 	x: number;
@@ -42,7 +42,7 @@ export function getMediaType(media: MessageMedia): string {
     }
 }
 
-export function getMediaTypeName(media: MessageMedia, $_: any): string {
+export function getMediaTypeName(media: MessageMedia, $_: (key: string) => string): string {
     const type = getMediaType(media);
     return $_(`common.mediaTypes.${type}`);
 }
@@ -51,14 +51,15 @@ export function getMediaTitle(media: MessageMedia): string {
     switch (media.type) {
         case 'Photo': return 'Photo';
         case 'Video': return 'Video';
-        case 'Document': return (media as DocumentMedia).file_name || 'Document';
-        case 'Audio': return (media as AudioMedia).file_name || 'Audio';
+        case 'Document': return (media).file_name || 'Document';
+        case 'Audio': return (media).file_name || 'Audio';
         case 'Voice': return 'Voice Message';
-        case 'Poll': return (media as PollMedia).question;
-        case 'Geo': return (media as GeoMedia).title || 'Location';
-        case 'Contact':
-            const contact = media as ContactMedia;
+        case 'Poll': return (media).question;
+        case 'Geo': return (media).title || 'Location';
+        case 'Contact': {
+            const contact = media;
             return `${contact.first_name} ${contact.last_name || ''}`.trim();
+        }
         case 'Sticker': return 'Sticker';
         case 'Gif': return 'GIF';
         default: return 'Media';
@@ -67,40 +68,49 @@ export function getMediaTitle(media: MessageMedia): string {
 
 export function getMediaSubtitle(media: MessageMedia): string {
     switch (media.type) {
-        case 'Photo':
-            const photo = media as PhotoMedia;
+        case 'Photo': {
+            const photo = media;
             return `${photo.width} × ${photo.height} • ${formatFileSize(photo.file_size)}`;
-        case 'Video':
-            const video = media as VideoMedia;
+        }
+        case 'Video': {
+            const video = media;
             const duration = video.duration ? formatDuration(video.duration) : '';
             return `${video.width} × ${video.height} • ${duration} • ${formatFileSize(video.file_size)}`;
-        case 'Document': return formatFileSize((media as DocumentMedia).file_size);
-        case 'Audio':
-            const audio = media as AudioMedia;
+        }
+        case 'Document': return formatFileSize((media).file_size);
+        case 'Audio': {
+            const audio = media;
             const audioDuration = audio.duration ? formatDuration(audio.duration) : '';
             return `${audioDuration} • ${formatFileSize(audio.file_size)}`;
-        case 'Voice':
-            const voice = media as VoiceMedia;
+        }
+        case 'Voice': {
+            const voice = media;
             const voiceDuration = voice.duration ? formatDuration(voice.duration) : '';
             return `${voiceDuration} • ${formatFileSize(voice.file_size)}`;
-        case 'Poll':
-            const poll = media as PollMedia;
+        }
+        case 'Poll': {
+            const poll = media;
             const optionsCount = poll.options.length;
             const totalVotes = poll.options.reduce((sum, opt) => sum + (opt.votes_count || 0), 0);
             return `${optionsCount} options • ${totalVotes} votes`;
-        case 'Geo':
-            const geo = media as GeoMedia;
+        }
+        case 'Geo': {
+            const geo = media;
             return `${geo.latitude.toFixed(6)}, ${geo.longitude.toFixed(6)}`;
-        case 'Contact':
-            const contact = media as ContactMedia;
+        }
+        case 'Contact': {
+            const contact = media;
             return contact.phone_number;
-        case 'Sticker':
-            const sticker = media as StickerMedia;
+        }
+        case 'Sticker': {
+            const sticker = media;
             return `${sticker.width} × ${sticker.height}`;
-        case 'Gif':
-            const gif = media as GifMedia;
+        }
+        case 'Gif': {
+            const gif = media;
             const gifDuration = gif.duration ? formatDuration(gif.duration) : '';
             return `${gif.width} × ${gif.height} • ${gifDuration} • ${formatFileSize(gif.file_size)}`;
+        }
         default: return '';
     }
 }
@@ -121,7 +131,7 @@ export function validateMediaCombination(media: MessageMedia[]): string | null {
         }
     }
     const exclusiveTypes: Array<'Poll' | 'Geo' | 'Contact' | 'Audio' | 'Voice' | 'Sticker' | 'Gif' | 'Document'> = ['Poll', 'Geo', 'Contact', 'Audio', 'Voice', 'Sticker', 'Gif', 'Document'];
-    if (exclusiveTypes.some(type => types.has(type as any)) && types.size > 1) {
+    if (exclusiveTypes.some(type => types.has(type)) && types.size > 1) {
         return 'This media type cannot be combined with others';
     }
     return null;
@@ -148,10 +158,10 @@ export function calculateMediaLayout(visualMedia: MessageMedia[], maxWidth: numb
     const items = visualMedia.map(m => {
         let width = 200, height = 200;
         switch (m.type) {
-            case 'Photo': { const p = m as PhotoMedia; width = p.width || 200; height = p.height || 200; break; }
-            case 'Video': { const v = m as VideoMedia; width = v.width || 200; height = v.height || 200; break; }
-            case 'Gif': { const g = m as GifMedia; width = g.width || 200; height = g.height || 200; break; }
-            case 'Sticker': { const s = m as StickerMedia; width = s.width || 200; height = s.height || 200; break; }
+            case 'Photo': { const p = m; width = p.width || 200; height = p.height || 200; break; }
+            case 'Video': { const v = m; width = v.width || 200; height = v.height || 200; break; }
+            case 'Gif': { const g = m; width = g.width || 200; height = g.height || 200; break; }
+            case 'Sticker': { const s = m; width = s.width || 200; height = s.height || 200; break; }
             default: width = 200; height = 200;
         }
         return { w: width, h: height };
@@ -432,22 +442,22 @@ export function isVisualMedia(type: MessageMedia['type']): boolean {
 
 export function getMediaFileUrl(media: MessageMedia): string {
   switch (media.type) {
-    case 'Photo': return (media as PhotoMedia).file_url;
-    case 'Video': return (media as VideoMedia).file_url;
-    case 'Document': return (media as DocumentMedia).file_url;
-    case 'Audio': return (media as AudioMedia).file_url;
-    case 'Voice': return (media as VoiceMedia).file_url;
-    case 'Sticker': return (media as StickerMedia).file_url;
-    case 'Gif': return (media as GifMedia).file_url;
+    case 'Photo': return (media).file_url;
+    case 'Video': return (media).file_url;
+    case 'Document': return (media).file_url;
+    case 'Audio': return (media).file_url;
+    case 'Voice': return (media).file_url;
+    case 'Sticker': return (media).file_url;
+    case 'Gif': return (media).file_url;
     default: return '';
   }
 }
 
 export function getMediaThumbnailUrl(media: MessageMedia): string | null {
   switch (media.type) {
-    case 'Photo': return (media as PhotoMedia).thumbnail_url || null;
-    case 'Video': return (media as VideoMedia).thumbnail_url || null;
-    case 'Gif': return (media as GifMedia).preview_url || null;
+    case 'Photo': return (media).thumbnail_url || null;
+    case 'Video': return (media).thumbnail_url || null;
+    case 'Gif': return (media).preview_url || null;
     default: return null;
   }
 }
@@ -457,8 +467,8 @@ export function getMediaFileName(media: MessageMedia): string {
   switch (media.type) {
     case 'Photo': return `photo_${timestamp}.jpg`;
     case 'Video': return `video_${timestamp}.mp4`;
-    case 'Document': return (media as DocumentMedia).file_name || 'document';
-    case 'Audio': return (media as AudioMedia).file_name || `audio_${timestamp}.mp3`;
+    case 'Document': return (media).file_name || 'document';
+    case 'Audio': return (media).file_name || `audio_${timestamp}.mp3`;
     case 'Voice': return `voice_${timestamp}.ogg`;
     case 'Gif': return `gif_${timestamp}.gif`;
     case 'Sticker': return `sticker_${timestamp}.webp`;
@@ -470,11 +480,159 @@ export function getMediaMimeType(media: MessageMedia): string | null {
   switch (media.type) {
     case 'Photo': return 'image/jpeg';
     case 'Video': return 'video/mp4';
-    case 'Document': return (media as DocumentMedia).mime_type || null;
-    case 'Audio': return (media as AudioMedia).mime_type || 'audio/mpeg';
+    case 'Document': return (media).mime_type || null;
+    case 'Audio': return (media).mime_type || 'audio/mpeg';
     case 'Voice': return 'audio/ogg';
     case 'Gif': return 'image/gif';
     case 'Sticker': return 'image/webp';
     default: return null;
+  }
+}
+
+export function determineLocalMediaType(file: File): 'Photo' | 'Video' | 'Audio' | 'Voice' | 'Gif' | 'Document' {
+  const extension = (file.name.split('.').pop() || '').toLowerCase();
+  const contentType = file.type || '';
+
+  if (contentType.startsWith('image/')) {
+    return extension === 'gif' ? 'Gif' : 'Photo';
+  }
+  if (contentType.startsWith('video/')) {
+    return 'Video';
+  }
+  if (contentType.startsWith('audio/')) {
+    return (extension === 'ogg' || contentType.includes('opus')) ? 'Voice' : 'Audio';
+  }
+  return 'Document';
+}
+
+export function buildLocalMedia(file: File, localUrl: string): MessageMedia {
+  const type = determineLocalMediaType(file);
+  const fileId = `local_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+
+  switch (type) {
+    case 'Photo':
+      return {
+        type: 'Photo',
+        file_id: fileId,
+        file_url: localUrl,
+        width: 0,
+        height: 0,
+        file_size: file.size,
+        thumbnail_url: localUrl,
+        spoiler: false,
+      };
+    case 'Video':
+      return {
+        type: 'Video',
+        file_id: fileId,
+        file_url: localUrl,
+        width: 0,
+        height: 0,
+        duration: null,
+        file_size: file.size,
+        thumbnail_url: localUrl,
+        supports_streaming: true,
+      };
+    case 'Audio':
+      return {
+        type: 'Audio',
+        file_id: fileId,
+        file_url: localUrl,
+        duration: null,
+        file_name: file.name,
+        mime_type: file.type || 'audio/mpeg',
+        file_size: file.size,
+        thumbnail_url: null,
+      };
+    case 'Voice':
+      return {
+        type: 'Voice',
+        file_id: fileId,
+        file_url: localUrl,
+        duration: null,
+        file_size: file.size,
+      };
+    case 'Gif':
+      return {
+        type: 'Gif',
+        file_id: fileId,
+        file_url: localUrl,
+        width: 0,
+        height: 0,
+        duration: null,
+        file_size: file.size,
+        preview_url: localUrl,
+      };
+    default:
+      return {
+        type: 'Document',
+        file_id: fileId,
+        file_url: localUrl,
+        file_name: file.name,
+        mime_type: file.type || 'application/octet-stream',
+        file_size: file.size,
+        thumbnail_url: null,
+      };
+  }
+}
+
+export function toOutboundMedia(media: MessageMedia): OutboundMedia {
+  const uploadId = (media as UploadedMedia).upload_id;
+  if (uploadId) {
+    const ref: OutboundMedia = {
+      type: media.type as 'Photo' | 'Video' | 'Document' | 'Audio' | 'Voice' | 'Gif' | 'Sticker',
+      upload_id: uploadId,
+    };
+    if (media.type === 'Photo') {
+      (ref as { spoiler?: boolean }).spoiler = (media).spoiler;
+    }
+    return ref;
+  }
+  return media as OutboundMedia;
+}
+
+export function toOutboundMediaList(media: MessageMedia[]): OutboundMedia[] {
+  return media.map(toOutboundMedia);
+}
+
+export function createPendingAttachment(file: File): import('$lib/types/models').PendingAttachment {
+  const localUrl = URL.createObjectURL(file);
+  const type = determineLocalMediaType(file);
+  const previewUrl = (type === 'Photo' || type === 'Video' || type === 'Gif') ? localUrl : null;
+  const id = (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
+    ? crypto.randomUUID()
+    : `att-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+  return {
+    id,
+    file,
+    previewUrl,
+    localMedia: buildLocalMedia(file, localUrl),
+  };
+}
+
+export async function createPendingAttachmentFromUrl(
+  url: string,
+  fileName: string,
+  fallbackMimeType?: string
+): Promise<import('$lib/types/models').PendingAttachment> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to download attachment: ${response.status}`);
+  }
+  const blob = await response.blob();
+  const type = blob.type || fallbackMimeType || 'application/octet-stream';
+  return createPendingAttachment(new File([blob], fileName, { type }));
+}
+
+export function disposePendingAttachments(attachments: import('$lib/types/models').PendingAttachment[]): void {
+  for (const attachment of attachments) {
+    if (attachment.previewUrl && attachment.previewUrl.startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(attachment.previewUrl);
+      } catch {
+        // ignore
+      }
+    }
   }
 }

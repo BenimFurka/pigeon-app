@@ -1,0 +1,56 @@
+.avatar-profile-container {
+    position: relative;
+    width: var(--avatar-size-profile);
+    height: var(--avatar-size-profile);
+    margin: 0 auto;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    --online-dot-size: 18px;
+    --online-dot-border: 3px;
+}
+
+.user-info-section {
+    text-align: center;
+}
+
+.user-name {
+    margin: 0 0 4px;
+    font-size: 1.3rem;
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+.username {
+    color: var(--color-text-muted);
+    font-size: 0.95rem;
+    margin-bottom: 8px;
+}
+
+.status-text {
+    color: var(--color-accent);
+    margin-bottom: 12px;
+    font-size: 0.95rem;
+
+    &.online {
+        color: var(--color-online);
+    }
+}
+
+.bio {
+    text-align: left;
+    margin-top: 16px;
+
+    & h4 {
+        margin: 0 0 6px;
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--color-text);
+    }
+
+    & p {
+        margin: 0;
+        color: var(--color-text);
+        line-height: 1.5;
+    }
+}

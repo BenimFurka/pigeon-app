@@ -1,5 +1,5 @@
 import { get } from 'svelte/store';
-import { loggedIn, refreshTokens, shouldRefreshTokens } from '$lib/stores/auth';
+import { loggedIn, refreshTokens, shouldRefreshTokens, authNetworkDegraded } from '$lib/stores/auth';
 import { typing } from '$lib/stores/typing';
 import { presence } from '$lib/stores/presence';
 import { reactions } from '$lib/stores/reactions';
@@ -7,18 +7,30 @@ import { setReadUpTo, setAllRead } from '$lib/stores/readReceipts';
 import { activeChatId } from '$lib/stores/activeChat';
 import { wsService, type ConnectionStatus } from '$lib/ws-service';
 import type { ServerMessage } from '$lib/types/websocket';
-import type { Message as ChatMessage, ChatPreview } from '$lib/types/models';
+import type { Message as ChatMessage, ChatPreview, Chat, PollMedia } from '$lib/types/models';
 import { queryClient } from '$lib/query';
 import { messageKeys } from '$lib/queries/messages';
 import { chatKeys } from '$lib/queries/chats';
-import { profileKeys } from '$lib/queries/profile';
-import { makeRequest } from '$lib/api';
+import { profileKeys, type Profile } from '$lib/queries/profile';
+import { makeRequest, isNetworkError } from '$lib/api';
 import { notificationService } from '$lib/notificationService';
+import { clearPersistedQueryCache } from '$lib/query-persist';
+import { clearMediaCache } from '$lib/media-cache';
+import {
+    addLocalMessage,
+    confirmLocalMessage,
+    removeLocalMessage,
+    removeLocalMessagesById,
+    setLocalMessageStatus,
+    clearLocalMessages,
+} from '$lib/pending-messages';
 
 const TOKEN_REFRESH_INTERVAL = 30 * 60 * 1000;
 
+let optimisticIdCounter = 0;
+
 export class Session {
-    private static instance: Session;
+    private static instance: Session | undefined;
     private tokenRefreshInterval: NodeJS.Timeout | null = null;
     private isInitialized = false;
     private loggedInUnsubscribe: (() => void) | null = null;
@@ -28,7 +40,7 @@ export class Session {
     private constructor() {}
 
     private getCurrentUserId(): number | null {
-        const profileData = queryClient.getQueryData(profileKeys.current()) as any;
+        const profileData = queryClient.getQueryData<Profile>(profileKeys.current());
         return profileData?.id || null;
     }
 
@@ -45,7 +57,21 @@ export class Session {
 
         this.setupAuthListener();
         this.setupStatusListener();
+        this.purgeStaleOptimisticMessages();
         await this.checkAuthState();
+    }
+
+    purgeStaleOptimisticMessages(): void {
+        const cache = queryClient.getQueryCache().findAll({ queryKey: messageKeys.all });
+        for (const query of cache) {
+            const key = query.queryKey as ReturnType<typeof messageKeys.list>;
+            const messages = queryClient.getQueryData<ChatMessage[]>(key);
+            if (!messages || !messages.some((m) => m.id < 0)) continue;
+            queryClient.setQueryData(
+                key,
+                messages.filter((m) => m.id > 0)
+            );
+        }
     }
 
     private setupStatusListener(): void {
@@ -64,11 +90,14 @@ export class Session {
             new_message: (msg) => this.handleNewMessage(msg.data),
             message_edited: (msg) => this.handleMessageEdited(msg.data),
             message_deleted: (msg) => this.handleMessageDeleted(msg.data),
+            message_pinned: (msg) => this.handleMessagePinned(msg.data),
+            message_unpinned: (msg) => this.handleMessageUnpinned(msg.data),
             reaction_added: (msg) => this.handleReactionAdded(msg.data),
             reaction_removed: (msg) => this.handleReactionRemoved(msg.data),
             authenticated: (msg) => this.handleAuthenticated(msg.data),
             user_typing: (msg) => this.handleUserTyping(msg.data),
             message_read: (msg) => this.handleMessageRead(msg.data),
+            message_viewed: (msg) => this.handleMessageViewed(msg.data),
             all_messages_read: (msg) => this.handleAllMessagesRead(msg.data),
             user_online: (msg) => presence.setOnline(msg.data.user_id),
             user_offline: (msg) => presence.setOffline(msg.data.user_id, null),
@@ -77,6 +106,7 @@ export class Session {
             poll_voted: (msg) => this.handlePollVoted(msg.data),
             poll_closed: (msg) => this.handlePollClosed(msg.data),
             poll_updated: (msg) => this.handlePollUpdated(msg.data),
+            error: (msg) => this.handleError(msg.data),
         };
 
         for (const [type, handler] of Object.entries(handlers)) {
@@ -96,15 +126,32 @@ export class Session {
             return;
         }
 
+        loggedIn.set(true);
+
         try {
             const needsRefresh = !localStorage.getItem('access_token') || shouldRefreshTokens();
             if (needsRefresh && localStorage.getItem('refresh_token')) {
-                await refreshTokens();
+                const result = await refreshTokens();
+                if (result === 'invalid' || result === 'missing') {
+                    this.clearSession();
+                    return;
+                }
             }
+
             await this.initializeAuthenticatedSession();
         } catch (error) {
             console.error('Error initializing authenticated session:', error);
-            this.clearSession();
+            if (isNetworkError(error)) {
+                authNetworkDegraded.set(true);
+                this.setupTokenRefresh();
+                return;
+            }
+            if (!this.hasValidTokens()) {
+                this.clearSession();
+            } else {
+                authNetworkDegraded.set(true);
+                this.setupTokenRefresh();
+            }
         }
     }
 
@@ -115,7 +162,12 @@ export class Session {
 
         const token = this.getAccessToken();
         if (token) {
-            await wsService.connect(token);
+            try {
+                await wsService.connect(token);
+            } catch (error) {
+                console.warn('WebSocket connect failed (session kept):', error);
+                authNetworkDegraded.set(true);
+            }
         }
 
         this.setupTokenRefresh();
@@ -136,15 +188,30 @@ export class Session {
             }
         }
 
+        const isMine = serverMsg.sender_id === myId;
+        if (isMine) {
+            const strictMatch = (local: any, server: ChatMessage) =>
+                local.sender_id === server.sender_id &&
+                (local.content || '') === (server.content || '') &&
+                (local.reply_to_message_id ?? null) === (server.reply_to_message_id ?? null) &&
+                this.mediaMatches(local.media, server.media);
+            const looseMatch = (local: any, server: ChatMessage) =>
+                local.sender_id === server.sender_id &&
+                (local.content || '') === (server.content || '') &&
+                (local.reply_to_message_id ?? null) === (server.reply_to_message_id ?? null);
+            confirmLocalMessage(chatId, serverMsg, strictMatch) ||
+                confirmLocalMessage(chatId, serverMsg, looseMatch);
+        }
+
         this.updateMessageList(chatId, (prev) => {
-            const optimistic = prev.find(
-                (m) =>
-                    (m as any).status === 'sending' &&
-                    m.sender_id === myId &&
-                    m.content === serverMsg.content &&
-                    (m.reply_to_message_id ?? null) === (serverMsg.reply_to_message_id ?? null) &&
-                    this.mediaMatches((m as any).media, serverMsg.media)
-            );
+            const isCandidate = (m: ChatMessage) =>
+                (m as any).status === 'sending' &&
+                m.sender_id === myId &&
+                (m.content || '') === (serverMsg.content || '') &&
+                (m.reply_to_message_id ?? null) === (serverMsg.reply_to_message_id ?? null);
+            const optimistic =
+                prev.find((m) => isCandidate(m) && this.mediaMatches((m as any).media, serverMsg.media)) ??
+                prev.find((m) => isCandidate(m));
             if (optimistic) {
                 const rest = prev.filter((m) => m !== optimistic);
                 const merged = { ...serverMsg, status: 'sent' as const };
@@ -168,13 +235,32 @@ export class Session {
 
         if (optEmpty && srvEmpty) return true;
         if (optEmpty || srvEmpty) return false;
-        if (optimisticMedia!.length !== serverMedia!.length) return false;
+        if (optimisticMedia.length !== serverMedia.length) return false;
         
-        for (let i = 0; i < optimisticMedia!.length; i++) {
-            const opt = optimisticMedia![i];
-            const srv = serverMedia![i];
+        for (let i = 0; i < optimisticMedia.length; i++) {
+            const opt = optimisticMedia[i];
+            const srv = serverMedia[i];
             if (opt.type !== srv.type) return false;
-            if (opt.type === 'Gif' && opt.preview_url !== srv.preview_url) return false;
+            if (opt.type === 'Gif') {
+                const optPreview = typeof opt.preview_url === 'string' ? opt.preview_url : '';
+                const srvPreview = typeof srv.preview_url === 'string' ? srv.preview_url : '';
+                if (optPreview && srvPreview && optPreview === srvPreview) continue;
+                if (optPreview.startsWith('blob:')) continue;
+                if (optPreview !== srvPreview) return false;
+            }
+            if (opt.type === 'Poll') {
+                if ((opt).question !== (srv).question) return false;
+                const optOpts = (opt).options ?? [];
+                const srvOpts = (srv).options ?? [];
+                if (optOpts.length !== srvOpts.length) return false;
+                for (let j = 0; j < optOpts.length; j++) {
+                    if (optOpts[j]?.text !== srvOpts[j]?.text) return false;
+                }
+                continue;
+            }
+            const optSize = typeof opt.file_size === 'number' ? opt.file_size : null;
+            const srvSize = typeof srv.file_size === 'number' ? srv.file_size : null;
+            if (optSize != null && srvSize != null && optSize !== srvSize) return false;
         }
         return true;
     }
@@ -195,11 +281,63 @@ export class Session {
         this.updateMessageList(chatId, (prev) =>
             prev.map((m) => (m.id === data.message.id ? { ...m, ...data.message } : m))
         );
-        this.updateChatListWithMessage(chatId, data.message);
+
+        const key = messageKeys.list(chatId);
+        const messages = queryClient.getQueryData<ChatMessage[]>(key) || [];
+        const lastMessage = messages.at(-1);
+        if (lastMessage && lastMessage.id === data.message.id) {
+            this.updateChatListWithMessage(chatId, data.message);
+        }
     }
 
     private handleMessageDeleted(data: { message_id: number; chat_id: number }): void {
+        removeLocalMessagesById(data.chat_id, [data.message_id]);
         this.updateMessageList(data.chat_id, (prev) => prev.filter((m) => m.id !== data.message_id));
+
+       queryClient.setQueryData<Chat | undefined>(chatKeys.detail(data.chat_id), (prev) =>
+            prev?.pinned_message?.id === data.message_id ? { ...prev, pinned_message: null } : prev
+        );
+        queryClient.setQueryData<ChatPreview[] | undefined>(chatKeys.previews(), (prev) =>
+            prev?.map((c) =>
+                Number(c.id) === Number(data.chat_id) && c.pinned_message?.id === data.message_id
+                    ? { ...c, pinned_message: null }
+                    : c
+            )
+        );
+
+        void queryClient.invalidateQueries({ queryKey: chatKeys.previews() });
+    }
+
+    private handleMessagePinned(data: { chat_id: number; message_id: number; pinned_by: number; message: ChatMessage }): void {
+        queryClient.setQueryData<Chat | undefined>(chatKeys.detail(data.chat_id), (prev) => {
+            if (!prev) return prev;
+            return { ...prev, pinned_message: data.message };
+        });
+
+        queryClient.setQueryData<ChatPreview[] | undefined>(chatKeys.previews(), (prev) => {
+            if (!prev) return prev;
+            return prev.map((c) =>
+                Number(c.id) === Number(data.chat_id)
+                    ? { ...c, pinned_message: data.message }
+                    : c
+            );
+        });
+    }
+
+    private handleMessageUnpinned(data: { chat_id: number; message_id: number; unpinned_by: number }): void {
+        queryClient.setQueryData<Chat | undefined>(chatKeys.detail(data.chat_id), (prev) => {
+            if (!prev) return prev;
+            return { ...prev, pinned_message: null };
+        });
+
+        queryClient.setQueryData<ChatPreview[] | undefined>(chatKeys.previews(), (prev) => {
+            if (!prev) return prev;
+            return prev.map((c) =>
+                Number(c.id) === Number(data.chat_id)
+                    ? { ...c, pinned_message: null }
+                    : c
+            );
+        });
     }
 
     private handleReactionAdded(data: { message_id: number; reaction: any }): void {
@@ -225,6 +363,37 @@ export class Session {
         wsService.send({ type: 'get_online_list', data: {} });
     }
 
+    private handleError(data: { message: string; code?: string }): void {
+        console.error('[Session] WebSocket error:', data.message);
+
+        if (data.code === 'auth.invalid_token' ||
+            data.message.includes('Authentication failed') ||
+            data.message.includes('Invalid token') ||
+            data.message.includes('ExpiredSignature')) {
+            console.warn('[Session] Authentication failed, attempting token refresh');
+            this.handleAuthError();
+            return;
+        }
+    }
+
+    private async handleAuthError(): Promise<void> {
+        try {
+            const result = await refreshTokens();
+            if (result === 'ok') {
+                const token = this.getAccessToken();
+                if (token) {
+                    wsService.disconnect();
+                    await wsService.connect(token);
+                    return;
+                }
+            }
+        } catch (error) {
+            console.error('[Session] Token refresh failed:', error);
+        }
+
+        this.clearSession();
+    }
+
     private handleUserTyping(data: { chat_id: number; user_id: number; is_typing: boolean }): void {
         typing.setTyping(data.chat_id, data.user_id, data.is_typing);
     }
@@ -243,9 +412,39 @@ export class Session {
         }
     }
 
+    private handleMessageViewed(data: {
+        chat_id: number;
+        message_id: number;
+        user_id: number;
+        views_count: number;
+    }): void {
+        this.updateMessageViews(data.chat_id, data.message_id, data.views_count);
+    }
+
+    private updateMessageViews(chatId: number, messageId: number, viewsCount: number): void {
+        const key = messageKeys.list(chatId);
+        const messages = queryClient.getQueryData<ChatMessage[]>(key);
+
+        if (messages?.some((m) => m.id === messageId)) {
+            queryClient.setQueryData<ChatMessage[]>(
+                key,
+                messages.map((m) => (m.id === messageId ? { ...m, views_count: viewsCount } : m))
+            );
+        }
+
+        queryClient.setQueryData<ChatPreview[] | undefined>(chatKeys.previews(), (prev) => {
+            if (!prev?.some((c) => c.last_message?.id === messageId)) return prev;
+            return prev.map((c) =>
+                c.last_message?.id === messageId
+                    ? { ...c, last_message: { ...c.last_message, views_count: viewsCount } }
+                    : c
+            );
+        });
+    }
+
     private handlePollCreated(data: { poll: { message_id: number | null }; options: any[] }): void {
         import('$lib/stores/polls').then(({ polls }) => {
-            if (data.poll?.message_id) {
+            if (data.poll.message_id) {
                 polls.handlePollCreated(data.poll.message_id, {
                     poll: data.poll as any,
                     options: data.options
@@ -254,68 +453,42 @@ export class Session {
         });
     }
 
-    private handlePollVoted(data: { poll_id: number; voter_id: number; option_ids: number[] }): void {
+    private handlePollVoted(data: { message_id: number; voter_id: number | null; option_ids: number[] }): void {
+        if (data.voter_id == null) return;
         import('$lib/stores/polls').then(({ polls }) => {
-            polls.handlePollVoted(data.poll_id, data.voter_id, data.option_ids);
+            polls.handlePollVoted(data.message_id, data.voter_id, data.option_ids);
         });
-
-        const cache = queryClient.getQueryCache().findAll({ queryKey: messageKeys.all });
-        for (const query of cache) {
-            const key = query.queryKey as ReturnType<typeof messageKeys.list>;
-            const messages = queryClient.getQueryData<ChatMessage[]>(key);
-            if (!messages) continue;
-
-            const message = messages.find(m => m.id === data.poll_id);
-            if (message) {
-                const chatId = message.chat_id;
-                const pollMedia = message.media?.find((m: any) => m.type === 'Poll');
-                if (pollMedia) {
-                    this.updatePollInMessages(chatId, data.poll_id, {
-                        options: pollMedia.options.map((opt: any) => ({
-                            ...opt,
-                            votes_count: data.option_ids.includes(opt.id) ? (opt.votes_count || 0) + 1 : opt.votes_count
-                        }))
-                    });
-                }
-                break;
-            }
-        }
     }
 
-    private handlePollClosed(data: { message_id: number }): void {
+    private handlePollClosed(data: { chat_id?: number; message_id: number }): void {
         import('$lib/stores/polls').then(({ polls }) => {
             polls.handlePollClosed(data.message_id);
         });
 
-        const cache = queryClient.getQueryCache().findAll({ queryKey: messageKeys.all });
-        for (const query of cache) {
-            const key = query.queryKey as ReturnType<typeof messageKeys.list>;
-            const messages = queryClient.getQueryData<ChatMessage[]>(key);
-            if (!messages) continue;
+        const key = messageKeys.list(data.chat_id as number);
+        const messages = queryClient.getQueryData<ChatMessage[]>(key);
+        if (!messages) return;
 
-            const message = messages.find(m => m.id === data.message_id);
-            if (message) {
-                const chatId = message.chat_id;
-                const pollMedia = message.media?.find((m: any) => m.type === 'Poll');
-                if (pollMedia) {
-                    this.updatePollInMessages(chatId, data.message_id, {
-                        is_closed: true,
-                        options: pollMedia.options
-                    });
-                }
-                break;
-            }
-        }
+        queryClient.setQueryData(key, messages.map((msg) => {
+            if (msg.id !== data.message_id || !msg.media) return msg;
+            return {
+                ...msg,
+                media: msg.media.map((m: any) =>
+                    m.type === 'Poll' ? { ...m, is_closed: true } : m
+                )
+            };
+        }));
     }
 
-    private handlePollUpdated(data: { chat_id: number; poll: any; options: any[]; has_voted: boolean; voter_id: number; user_voted_options: number[] }): void {
+    private handlePollUpdated(data: { chat_id: number; poll: any; options: any[]; has_voted: boolean; voter_id: number | null; user_voted_options: number[] }): void {
         import('$lib/stores/polls').then(({ polls }) => {
             polls.handlePollUpdated(data.poll, data.options, data.has_voted, data.voter_id, data.user_voted_options);
         });
 
+        const isOwnVote = data.voter_id != null && data.voter_id === this.getCurrentUserId();
         this.updatePollInMessages(data.chat_id, data.poll.message_id, {
-            has_voted: data.has_voted,
-            user_voted_options: data.user_voted_options,
+            has_voted: isOwnVote ? data.has_voted : undefined,
+            user_voted_options: isOwnVote ? data.user_voted_options : undefined,
             options: data.options,
             is_closed: data.poll.is_closed
         });
@@ -329,16 +502,14 @@ export class Session {
 
         const updatedMessages = messages.map((msg) => {
             if (msg.id !== messageId || !msg.media) return msg;
-
-            const pollMedia = msg.media.find((m: any) => m.type === 'Poll');
-            if (!pollMedia) return msg;
+            if (!msg.media.some((m) => m.type === 'Poll')) return msg;
 
             return {
                 ...msg,
-                media: msg.media.map((m: any) => {
+                media: msg.media.map((m) => {
                     if (m.type !== 'Poll') return m;
 
-                    const updated = { ...m };
+                    const updated: PollMedia = { ...m };
                     if (pollUpdates.has_voted !== undefined) updated.has_voted = pollUpdates.has_voted;
                     if (pollUpdates.user_voted_options) updated.user_voted_options = pollUpdates.user_voted_options;
                     if (pollUpdates.options) updated.options = pollUpdates.options;
@@ -467,7 +638,8 @@ export class Session {
                                     const copy = [...current];
                                     const idx = copy.findIndex((c) => Number(c.id) === Number(chatId));
                                     if (idx === -1) return current;
-                                    copy[idx] = { ...copy[idx], last_user: profile } as ChatPreview;
+                                    const merged: ChatPreview = { ...copy[idx], last_user: profile };
+                                    copy[idx] = merged;
                                     return copy;
                                 }
                             );
@@ -486,7 +658,7 @@ export class Session {
                 ...chats[index],
                 last_message: lastMessage,
                 last_user: resolvedLastUser,
-                updated_at: lastMessage.created_at,
+                updated_at: (lastMessage as any)?.edited_at ?? lastMessage.created_at,
                 unread_count: newUnread,
                 ...(isActiveChat
                     ? { last_read_message_id: (lastMessage as any)?.id ?? chats[index].last_read_message_id }
@@ -497,7 +669,7 @@ export class Session {
 
             return chats.sort((a, b) => {
                 const getDate = (chat: ChatPreview) =>
-                    new Date(chat.last_message?.created_at ?? 0).getTime();
+                    new Date((chat.last_message as any)?.edited_at ?? chat.last_message?.created_at ?? 0).getTime();
                 return getDate(b) - getDate(a);
             });
         });
@@ -506,12 +678,23 @@ export class Session {
     private setupTokenRefresh(): void {
         this.clearTokenRefresh();
         this.tokenRefreshInterval = setInterval(async () => {
-            if (this.hasValidTokens()) {
-                try {
-                    await refreshTokens();
-                } catch (error) {
-                    console.error('Failed to refresh tokens:', error);
+            if (!this.hasValidTokens()) return;
+            try {
+                const result = await refreshTokens();
+                if (result === 'invalid' || result === 'missing') {
                     this.clearSession();
+                    return;
+                }
+                if (result === 'ok') {
+                    const token = this.getAccessToken();
+                    if (token && wsService.getStatus() !== 'connected' && wsService.getStatus() !== 'connecting') {
+                        void wsService.connect(token).catch(() => {});
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to refresh tokens:', error);
+                if (!isNetworkError(error)) {
+                    console.warn('Token refresh error kept session for offline use');
                 }
             }
         }, TOKEN_REFRESH_INTERVAL);
@@ -531,7 +714,7 @@ export class Session {
     }
 
     private hasValidTokens(): boolean {
-        return !!(localStorage.getItem('access_token') && localStorage.getItem('refresh_token'));
+        return !!(localStorage.getItem('access_token') || localStorage.getItem('refresh_token'));
     }
 
     private clearTokenRefresh(): void {
@@ -546,13 +729,17 @@ export class Session {
         this.clearTokenRefresh();
         this.clearMessageHandlers();
 
-        presence.clear?.();
-        typing.clear?.();
+        presence.clear();
+        typing.clear();
+        clearLocalMessages();
 
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
 
         queryClient.clear();
+        void clearPersistedQueryCache();
+        void clearMediaCache();
+        authNetworkDegraded.set(false);
         loggedIn.set(false);
     }
 
@@ -568,12 +755,12 @@ export class Session {
         chatId: number,
         content: string,
         options?: { reply_to?: number; attachment_ids?: number[]; media?: any[] }
-    ): void {
+    ): string {
         const myId = this.getCurrentUserId();
-        if (myId == null) return;
         const tempId = `opt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        if (myId == null) return tempId;
         const optimistic: ChatMessage = {
-            id: -Math.abs(tempId.slice(-8).split('').reduce((a, c) => a + c.charCodeAt(0), 0)),
+            id: -(++optimisticIdCounter),
             chat_id: chatId,
             sender_id: myId,
             reply_to_message_id: options?.reply_to ?? null,
@@ -590,10 +777,32 @@ export class Session {
         if (options?.media && options.media.length > 0) {
             (optimistic as any).media = options.media;
         }
+        addLocalMessage(chatId, optimistic as any);
         this.updateMessageList(chatId, (prev) =>
             [...prev, optimistic].sort(
                 (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
             )
+        );
+        return tempId;
+    }
+
+    setOptimisticStatus(
+        chatId: number,
+        clientId: string,
+        status: 'sending' | 'failed'
+    ): void {
+        setLocalMessageStatus(chatId, clientId, status);
+        this.updateMessageList(chatId, (prev) =>
+            prev.map((m) =>
+                (m as any).clientId === clientId ? { ...m, status } : m
+            )
+        );
+    }
+
+    removeOptimisticMessage(chatId: number, clientId: string): void {
+        removeLocalMessage(chatId, clientId);
+        this.updateMessageList(chatId, (prev) =>
+            prev.filter((m) => (m as any).clientId !== clientId)
         );
     }
 }

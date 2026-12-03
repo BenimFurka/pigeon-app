@@ -1,0 +1,75 @@
+.online-dot {
+    position: absolute;
+    bottom: calc(var(--online-dot-size, 10px) * -0.2);
+    right: calc(var(--online-dot-size, 10px) * -0.2);
+    width: var(--online-dot-size, 10px);
+    height: var(--online-dot-size, 10px);
+    border-radius: 50%;
+    background: var(--color-online);
+    border: var(--online-dot-border, 2px) solid var(--color-bg-elevated);
+}
+
+.members-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg-elevated);
+    padding: 4px;
+    overflow: hidden;
+    box-shadow: var(--shadow-surface);
+    max-height: min(340px, 45vh);
+    overflow-y: auto;
+
+    &::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    &::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        background: var(--scrollbar-thumb);
+        border-radius: 3px;
+    }
+
+    &::-webkit-scrollbar-thumb:hover {
+        background: var(--scrollbar-thumb-hover);
+    }
+
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+
+.member-actions {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.user-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+
+    .username {
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-bottom: 0;
+    }
+
+    .full-name {
+        font-size: 0.8rem;
+        color: var(--color-text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}

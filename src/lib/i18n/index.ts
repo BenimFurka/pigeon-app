@@ -33,17 +33,12 @@ export const setupI18n = (initialLocale?: string | null) => {
   registerLocales();
 
   const navigatorLocale = hasNavigator
-    ? normalizeLocale(
-        getLocaleFromNavigator({
-          fallback: FALLBACK_LOCALE,
-          locales: [...SUPPORTED_LOCALES]
-        })
-      )
+    ? normalizeLocale(getLocaleFromNavigator())
     : FALLBACK_LOCALE;
 
   init({
     fallbackLocale: FALLBACK_LOCALE,
-    initialLocale: normalizeLocale(initialLocale) ?? navigatorLocale
+    initialLocale: initialLocale ? normalizeLocale(initialLocale) : navigatorLocale
   });
 
   initialized = true;

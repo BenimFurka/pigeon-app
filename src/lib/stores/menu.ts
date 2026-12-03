@@ -4,6 +4,7 @@ export interface OpenMenuInfo {
     messageId: number;
     x: number;
     y: number;
+    contextId: string;
 }
 
 export const menuStore = writable<{
@@ -13,15 +14,15 @@ export const menuStore = writable<{
 });
 
 export const menuActions = {
-    openMenu: (messageId: number, x: number, y: number) => {
+    openMenu: (messageId: number, x: number, y: number, contextId: string = 'main') => {
         menuStore.update(store => {
-            if (store.openMenu && store.openMenu.messageId !== messageId) {
+            if (store.openMenu && (store.openMenu.messageId !== messageId || store.openMenu.contextId !== contextId)) {
                 return { openMenu: null };
             }
             if (store.openMenu && store.openMenu.messageId === messageId) {
                 return { openMenu: null };
             }
-            return { openMenu: { messageId, x, y } };
+            return { openMenu: { messageId, x, y, contextId } };
         });
     },
     
@@ -33,8 +34,8 @@ export const menuActions = {
             if (wasOpen && typeof window !== 'undefined') {
                 const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
                 if (isMobileDevice) {
-                    const messageInput = document.querySelector('.message-input') as HTMLTextAreaElement;
-                    if (messageInput) {
+                    const messageInput = document.querySelector('.message-input');
+                    if (messageInput instanceof HTMLTextAreaElement) {
                         queueMicrotask(() => {
                             messageInput.focus();
                         });

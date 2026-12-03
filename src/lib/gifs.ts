@@ -6,7 +6,7 @@ import type {
     GifListResponse,
     RecentGif,
     RecentGifsResponse,
-    GifMedia
+    UploadedMedia
 } from '$lib/types/models';
 
 export interface GifSearchParams {
@@ -123,15 +123,15 @@ export async function addRecentGif(payload: GifItem): Promise<void> {
     await makeRequest('/gifs/recent', { data: requestData }, true, 'POST');
 }
 
-export async function uploadGif(payload: GifAttachmentPayload): Promise<GifMedia> {
-    const res = await makeRequest<GifMedia>(`/gifs/upload`, { data: payload }, true, 'POST');
+export async function uploadGif(payload: GifAttachmentPayload): Promise<UploadedMedia> {
+    const res = await makeRequest<UploadedMedia>(`/gifs/upload`, { data: payload }, true, 'POST');
     if (!res.data) {
         throw new Error('Не удалось загрузить GIF');
     }
     return res.data;
 }
 
-export async function uploadGifFromRecent(recentGif: RecentGif): Promise<GifMedia> {
+export async function uploadGifFromRecent(recentGif: RecentGif): Promise<UploadedMedia> {
     const payload = recentGifToAttachmentPayload(recentGif);
     return uploadGif(payload);
 }

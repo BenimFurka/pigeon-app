@@ -1,26 +1,26 @@
 <script lang="ts">
-    import type { MessageMedia, Message } from '$lib/types/models';
+    import type { MessageMedia, Message, VisualMedia } from '$lib/types/models';
     import MediaItem from './MediaItem.svelte';
-    import { createEventDispatcher, onMount, tick } from 'svelte';
+    import MediaViewer from '$lib/components/overlays/MediaViewer.svelte';
+    import { onMount, tick } from 'svelte';
     import { _ } from 'svelte-i18n';
     import { calculateMediaLayout, type MediaLayoutWithPercents } from '$lib/utils/media';
 
     export let media: MessageMedia[];
     export let maxItems: number = 10;
-    export let isOwn: boolean = false;
     export let currentUserId: number | null = null;
     export let message: Message | null = null;
 
-    const dispatch = createEventDispatcher();
-
     // State
     let containerMaxWidth: number | null = null;
-    let containerElement: HTMLElement;
+    let containerElement: HTMLElement | undefined;
+    let viewerOpen = false;
+    let viewerIndex = 0;
 
     // Computed Values
     $: effectiveMaxWidth = containerMaxWidth || 400; 
 
-    $: visualMedia = media.filter(m => 
+    $: visualMedia = media.filter((m): m is VisualMedia =>
         m.type === 'Photo' || m.type === 'Video' || m.type === 'Gif' || m.type === 'Sticker'
     );
     
@@ -34,6 +34,8 @@
 
     $: mediaLayout = calculateMediaLayout(displayVisualMedia, effectiveMaxWidth) as MediaLayoutWithPercents;
     $: hasMoreOther = otherMedia.length > maxItems;
+
+    $: caption = message?.content.trim() ?? '';
 
     const updateMaxWidth = () => {
         if (containerElement) {
@@ -91,25 +93,19 @@
         return () => cleanup?.();
     });
 
-    function handleMediaClick(event: CustomEvent) {
-        dispatch('mediaClick', { 
-            media: event.detail.media, 
-            allMedia: media,
-            index: media.indexOf(event.detail.media)
-        });
+    function handleMediaView(event: CustomEvent) {
+        const targetIndex = visualMedia.findIndex((item) => item === event.detail.media);
+        viewerIndex = targetIndex >= 0 ? targetIndex : 0;
+        viewerOpen = true;
     }
 
-    function handleMediaView(event: CustomEvent) {
-        dispatch('mediaView', { 
-            media: event.detail.media, 
-            allMedia: media,
-            index: media.indexOf(event.detail.media)
-        });
+    function handleViewerClose() {
+        viewerOpen = false;
     }
 </script>
 
-{#if media && media.length > 0}
-    <div class="media-list" bind:this={containerElement} style="width: fit-content; max-width: 100%;">
+{#if media.length > 0}
+    <div class="media-list" bind:this={containerElement} style="width: 100%; max-width: 100%;">
         {#if visualMedia.length > 0}
             {#if visualMedia.length === 1}
                 <div class="visual-media-group single-item">
@@ -120,7 +116,6 @@
                         isInAlbum={false}
                         {currentUserId}
                         {message}
-                        on:mediaClick={handleMediaClick}
                         on:view={handleMediaView}
                     />
                 </div>
@@ -139,10 +134,8 @@
                                 width={item.width}
                                 height={item.height}
                                 isInAlbum={true}
-                                isSingleItem={false}
                                 {currentUserId}
                                 {message}
-                                on:mediaClick={handleMediaClick}
                                 on:view={handleMediaView}
                             />
                         </div>
@@ -164,7 +157,6 @@
                         media={mediaItem} 
                         {currentUserId}
                         {message}
-                        on:mediaClick={handleMediaClick}
                         on:view={handleMediaView}
                     />
                 {/each}
@@ -177,6 +169,19 @@
             </div>
         {/if}
     </div>
+
+    {#if viewerOpen && visualMedia.length > 0}
+        {#key viewerIndex}
+            <MediaViewer
+                open={true}
+                media={visualMedia[viewerIndex] ?? visualMedia[0]}
+                album={visualMedia}
+                index={viewerIndex}
+                {caption}
+                on:close={handleViewerClose}
+            />
+        {/key}
+    {/if}
 {/if}
 
 <style>
@@ -192,6 +197,8 @@
 
     .visual-media-group {
         position: relative;
+        width: 100%;
+        min-width: 0;
         border-radius: 12px;
         overflow: hidden;
         background: transparent;
@@ -199,6 +206,7 @@
     }
 
     .visual-media-group.single-item {
+        width: 100%;
         height: auto;
     }
 
@@ -239,8 +247,8 @@
         position: absolute;
         bottom: 8px;
         right: 8px;
-        background: rgba(0, 0, 0, 0.7);
-        color: white;
+        background: var(--scrim-strong);
+        color: var(--on-media-text);
         padding: 4px 8px;
         border-radius: 12px;
         font-size: 12px;
@@ -252,12 +260,12 @@
     .more-items-text {
         padding: 8px;
         text-align: center;
-        color: var(--color-text-muted);
+        color: var(--bubble-fg-muted, var(--color-text-muted));
         font-size: 0.9rem;
         font-weight: 500;
-        background: var(--surface-glass);
+        background: var(--bubble-card-bg, var(--surface-glass));
         border-radius: 8px;
-        border: 1px solid var(--border-color);
+        border: 1px solid var(--bubble-card-border, var(--color-border));
     }
 
     @media (max-width: 768px) {

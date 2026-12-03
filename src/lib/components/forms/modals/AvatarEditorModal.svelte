@@ -1,11 +1,13 @@
 <script lang="ts">
     import { createEventDispatcher, onDestroy, tick } from 'svelte';
     import Modal from '$lib/components/overlays/Modal.svelte';
+    import ModalActions from '$lib/components/overlays/ModalActions.svelte';
+    import Button from '$lib/components/shared/Button.svelte';
     import { _ } from 'svelte-i18n';
 
+    import { apiErrorText } from '$lib/errors';
     export let open: boolean = false;
     export let file: File | null = null;
-    export let zIndex: number = 1100;
 
     const dispatch = createEventDispatcher<{
         close: void;
@@ -127,7 +129,7 @@
         dragging = true;
         lastX = e.clientX;
         lastY = e.clientY;
-        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     }
 
     function onPointerMove(e: PointerEvent) {
@@ -196,7 +198,7 @@
             dispatch('save', { file: result });
             dispatch('close');
         } catch (err) {
-            error = err instanceof Error ? err.message : $_('avatar_editor.save_error');
+            error = apiErrorText(err, 'avatar_editor.save_error');
         } finally {
             saving = false;
         }
@@ -210,12 +212,11 @@
     title={$_('avatar_editor.title')}
     showClose={true}
     maxWidth="400px"
-    zIndex={zIndex}
     on:close={handleClose}
 >
     <div class="avatar-editor">
         {#if error}
-            <div class="error">{error}</div>
+            <div class="modal-error">{error}</div>
         {/if}
 
         <div
@@ -254,25 +255,25 @@
         />
 
         <p class="hint">{$_('avatar_editor.hint')}</p>
+    </div>
 
-        <div class="actions">
-            <button class="btn outline" on:click={handleClose} disabled={saving}>
+    <div slot="footer">
+        <ModalActions>
+            <Button variant="outline" on:click={handleClose} disabled={saving}>
                 {$_('common.cancel')}
-            </button>
-            <button class="btn" on:click={handleSave} disabled={!ready || saving}>
+            </Button>
+            <Button on:click={handleSave} disabled={!ready || saving}>
                 {#if saving}
                     {$_('avatar_editor.saving')}
                 {:else}
                     {$_('avatar_editor.apply')}
                 {/if}
-            </button>
-        </div>
+            </Button>
+        </ModalActions>
     </div>
 </Modal>
 
 <style lang="scss">
-    @import '../../../../styles/components/modal';
-
     .avatar-editor {
         display: flex;
         flex-direction: column;
@@ -329,16 +330,6 @@
     }
 
     .hint {
-        @extend .hint;
         margin: 0;
-    }
-
-    .actions {
-        @extend .section-actions;
-        margin-top: 4px;
-    }
-
-    .error {
-        @extend .modal-error;
     }
 </style>

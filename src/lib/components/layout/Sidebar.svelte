@@ -1,11 +1,12 @@
 <script lang="ts">
-    import { Settings, Plus } from "lucide-svelte";
+    import { Settings, Plus, Link2 } from "lucide-svelte";
     import { _ } from 'svelte-i18n';
 
     // Props
     export let isSettingsOpen: boolean = false;
     export let onOpenSettings: () => void = () => {};
     export let onOpenCreateChat: () => void = () => {};
+    export let onOpenJoinByInvite: () => void = () => {};
 
     // Event handlers
     function handleToggle() {
@@ -19,9 +20,17 @@
             class="sidebar-button"
             title={$_('sidebar.create_chat')}
             aria-label={$_('sidebar.create_chat')}
-            on:click={onOpenCreateChat}
+            on:click={() => onOpenCreateChat()}
         >
             <Plus size={20} />
+        </button>
+        <button
+            class="sidebar-button"
+            title={$_('sidebar.join_by_invite')}
+            aria-label={$_('sidebar.join_by_invite')}
+            on:click={() => onOpenJoinByInvite()}
+        >
+            <Link2 size={20} />
         </button>
         <button
             class="sidebar-button {isSettingsOpen ? 'active' : ''}"
@@ -55,7 +64,6 @@
         flex-direction: column;
         align-items: center;
         gap: 8px;
-        padding-bottom: 12px;
     }
     
     .sidebar-button {
@@ -68,7 +76,8 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        transition: var(--transition);
+        transition: background-color var(--transition-fast), color var(--transition-fast),
+            opacity var(--transition-fast), filter var(--transition-fast);
         width: 36px;
         height: 36px;
         opacity: 0.7;

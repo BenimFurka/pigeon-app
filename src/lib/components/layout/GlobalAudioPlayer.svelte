@@ -3,6 +3,7 @@
   import { onDestroy } from 'svelte';
   import { Play, Pause, Volume2, VolumeX, X } from 'lucide-svelte';
   import { _ } from 'svelte-i18n';
+  import type { AudioMedia, VoiceMedia } from '$lib/types/models';
 
   let progress = 0;
   let volumeSliderVisible = false;
@@ -37,19 +38,22 @@
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   }
 
-  let state;
-  audioPlayer.subscribe(s => state = s);
+  function handleVolumeInput(e: Event) {
+    audioPlayer.setVolume(parseFloat((e.target as HTMLInputElement).value));
+  }
 
   onDestroy(() => unsubscribe());
 
-  function getMediaTitle(media: any): string {
-    return media.file_name || (media.type === 'Voice' ? 'Голосовое сообщение' : 'Аудио');
+  function getMediaTitle(media: AudioMedia | VoiceMedia | null): string {
+    if (!media) return '';
+    const name = 'file_name' in media ? media.file_name : '';
+    return name || (media.type === 'Voice' ? 'Голосовое сообщение' : 'Аудио');
   }
 </script>
 
-{#if state?.media}
+{#if $audioPlayer.media}
+  {@const state = $audioPlayer}
   <div class="global-audio-player">
-    <!-- Контент теперь в одну строку -->
     <div class="player-content">
       <button
         on:click={state.isPlaying ? audioPlayer.pause : audioPlayer.play}
@@ -92,9 +96,8 @@
             max="1"
             step="0.01"
             bind:value={currentVolume}
-            on:input={(e) => audioPlayer.setVolume(parseFloat(e.target.value))}
+            on:input={handleVolumeInput}
             class="volume-slider"
-            orient="vertical"
 
           />
         {/if}
@@ -109,7 +112,16 @@
       </button>
     </div>
 
-    <div class="progress-bar" on:mousedown={handleSeek}>
+    <div
+      class="progress-bar"
+      role="slider"
+      tabindex="0"
+      aria-label="Перемотка"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(progress)}
+      on:mousedown={handleSeek}
+    >
       <div class="progress-fill" style="width: {progress}%"></div>
     </div>
   </div>
@@ -118,9 +130,9 @@
 <style>
   .global-audio-player {
     background: var(--color-bg-elevated);
-    border-top: 1px solid var(--border-color);
-    backdrop-filter: blur(12px); /* Размытие фона */
-    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.1);
+    border-top: 1px solid var(--color-border);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 -4px 12px var(--shadow-color);
     z-index: 1000;
     display: flex; /* Используем flexbox */
     flex-direction: column; /* Располагаем элементы по вертикали */
@@ -128,7 +140,7 @@
 
   .progress-bar {
     height: 3px; /* Высота полосы прогресса */
-    background: var(--color-surface);
+    background: var(--scrollbar-thumb);
     cursor: pointer;
     position: relative;
     order: 2; /* Полоса прогресса первая */
@@ -166,11 +178,11 @@
   }
 
   .control-btn:hover {
-    background: var(--hover-background); /* Лёгкий фон при наведении */
+    background: var(--overlay-hover); /* Лёгкий фон при наведении */
   }
 
   .play-pause {
-    /* Наследует стили control-btn */
+    flex-shrink: 0;
   }
 
   .track-info {
@@ -208,13 +220,13 @@
   .volume-slider {
     width: 70px;
     position: absolute;
-    bottom: calc(100% + 4px); /* Появляется над кнопкой */
+    top: calc(100% + 4px);
     right: 0;
     background: var(--color-bg-elevated);
-    border: 1px solid var(--border-color); /* Добавляем рамку */
+    border: 1px solid var(--color-border); /* Добавляем рамку */
     border-radius: 4px; /* Закругление */
     padding: 4px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); /* Тень */
+    box-shadow: 0 2px 8px var(--shadow-color); /* Тень */
     z-index: 1001; /* Поверх других элементов */
     appearance: slider-vertical; /* Пытаемся сделать слайдер вертикальным (браузер может игнорировать) */
   }
@@ -222,6 +234,7 @@
   /* Стили для вертикального слайдера */
   .volume-slider {
      writing-mode: bt-lr; /* Поддержка IE/Edge */
+     appearance: slider-vertical;
      -webkit-appearance: slider-vertical; /* Поддержка WebKit */
      width: 8px;
      height: 70px;
@@ -236,11 +249,11 @@
 
   .close-btn:hover,
   .volume-btn:hover {
-    background: var(--hover-background); /* Стиль hover для кнопок */
+    background: var(--overlay-hover); /* Стиль hover для кнопок */
   }
 
   /* Стили для кнопки регулировки громкости */
   .volume-btn {
-    /* Наследует стили control-btn */
+    flex-shrink: 0;
   }
 </style>

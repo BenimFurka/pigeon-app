@@ -8,6 +8,16 @@ declare global {
 		// interface PageState {}
 		// interface Platform {}
 	}
+
+	interface ImportMetaEnv {
+		readonly VITE_DEFAULT_SERVER_HOST?: string;
+		readonly VITE_DEFAULT_SERVER_PORT?: string;
+		readonly VITE_DEFAULT_SERVER_SECURE?: string;
+	}
+
+	interface ImportMeta {
+		readonly env: ImportMetaEnv;
+	}
 }
 
 export {};

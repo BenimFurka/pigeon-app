@@ -1,21 +1,27 @@
 <script lang="ts">
-    import { createEventDispatcher, onMount } from 'svelte';
+    import { createEventDispatcher, onMount, onDestroy } from 'svelte';
+    import { modalStack, modalStackActions, LAYER_BASE, type ModalEntry } from '$lib/stores/modalStack';
     import { writable, derived } from 'svelte/store';
     import { Search, Image, X, Send } from 'lucide-svelte';
-    import { useTrendingGifsQuery, useSearchGifsQuery, useUploadGifMutation, useRecentGifsQuery, recentGifsToGifList } from '$lib/queries/gifs';
-    import type { GifItem, GifMedia } from '$lib/types/models';
-    import { fly, fade, slide } from 'svelte/transition';
+    import { useTrendingGifsQuery, useSearchGifsQuery, useUploadGifMutation, useRecentGifsQuery } from '$lib/queries/gifs';
+    import type { GifItem, UploadedMedia } from '$lib/types/models';
+    import { fade } from 'svelte/transition';
+    import { overlayPop, BACKDROP_DURATION } from '$lib/transitions/overlay';
     import { _ } from 'svelte-i18n';
+    import Popover from '$lib/components/overlays/Popover.svelte';
+    import { createDebouncedSearchTerm, isSearchTermActive } from '$lib/stores/searchQuery';
 
+    import { apiErrorText } from '$lib/errors';
     // Props
-    export let isOpen: boolean = false;
+    export let open: boolean = false;
     export let isMobile: boolean = false;
     export let triggerButton: HTMLButtonElement;
+    export let mode: 'upload' | 'attach' = 'upload';
 
     // Event dispatcher
     const dispatch = createEventDispatcher<{
         close: void;
-        selected: { gif: GifItem; media: GifMedia };
+        selected: { gif: GifItem; media: UploadedMedia | null };
     }>();
 
     // Stores
@@ -26,15 +32,10 @@
     let selectedGif: GifItem | null = null;
     let containerEl: HTMLDivElement;
     let isLoadingMore = false;
-    let adjustedX = 0;
-    let adjustedY = 0;
 
     // Computed values
-    const debouncedSearch = derived(searchInput, ($value, set) => {
-        const handle = setTimeout(() => set($value.trim()), 300);
-        return () => clearTimeout(handle);
-    }, '');
-    const showSearchResults = derived(debouncedSearch, $value => $value.length >= 2);
+    const debouncedSearch = createDebouncedSearchTerm(searchInput, 300);
+    const showSearchResults = derived(debouncedSearch, $value => isSearchTermActive($value));
     const showPopularSection = derived([searchInput, showSearchResults], ([$searchInput, $showSearchResults]) => {
         return $searchInput.trim() === '' && !$showSearchResults;
     });
@@ -44,18 +45,22 @@
     const uploadGifMutation = useUploadGifMutation();
 
     $: currentQuery = $showSearchResults ? searchQuery : trendingQuery;
-    $: isLoading = $currentQuery?.isFetching && !isLoadingMore;
-    $: error = $currentQuery?.error ? String($currentQuery.error) : null;
-    $: pages = $currentQuery?.data?.pages ?? [];
-    $: searchEnabled.set(isOpen && $showSearchResults);
+    $: isLoading = $currentQuery.isFetching && !isLoadingMore;
+    $: error = $currentQuery.error ? apiErrorText($currentQuery.error) : null;
+    $: pages = $currentQuery.data?.pages ?? [];
+    $: searchEnabled.set(open && $showSearchResults);
     $: allGifs = pages.flatMap((page: any) => {
         if (Array.isArray(page)) return page;
         if (page.data && Array.isArray(page.data)) return page.data;
         if (page.gifs && Array.isArray(page.gifs)) return page.gifs;
         return [];
     });
-    $: hasMore = pages.length > 0 && (((pages[pages.length - 1] as any)?.pagination?.has_more) ?? false);
-    $: recentPages = $recentQuery?.data?.pages ?? [];
+    $: hasMore = pages.length > 0 && (() => {
+        const last = pages[pages.length - 1] as any;
+        if (last?.pagination?.has_more) return true;
+        return Array.isArray(last) && last.length >= 24;
+    })();
+    $: recentPages = $recentQuery.data?.pages ?? [];
     $: recentGifs = recentPages.flatMap((page: any) => {
         if (Array.isArray(page)) {
             return page.map((gif: any) => ({
@@ -95,45 +100,32 @@
         }
         return [];
     });
-    $: recentIsLoading = $recentQuery?.isFetching && recentGifs.length === 0;
+    $: recentIsLoading = $recentQuery.isFetching && recentGifs.length === 0;
     $: showRecentGifs = $searchInput.trim() === '' && recentGifs.length > 0;
-
-    // Position adjustment
-    function adjustPosition() {
-        if (!containerEl || !triggerButton || isMobile) return;
-
-        const rect = triggerButton.getBoundingClientRect();
-        const containerRect = containerEl.getBoundingClientRect();
-        const windowWidth = window.innerWidth;
-        const windowHeight = window.innerHeight;
-
-        let x = rect.left;
-        let y = rect.bottom + 8;
-
-        if (x + containerRect.width > windowWidth) {
-            x = windowWidth - containerRect.width - 16;
-        }
-        if (x < 16) {
-            x = 16;
-        }
-        if (y + containerRect.height > windowHeight) {
-            y = rect.top - containerRect.height - 8;
-        }
-        if (y < 16) {
-            y = 16;
-        }
-
-        adjustedX = x;
-        adjustedY = y;
-    }
 
     // Event handlers
     function handleGifClick(gif: GifItem) {
         selectedGif = gif;
     }
 
+    function handleGifKeydown(event: KeyboardEvent, gif: GifItem) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            handleGifClick(gif);
+        }
+    }
+
     async function handleSendGif() {
-        if (!selectedGif || $uploadGifMutation.isPending) return;
+        if (!selectedGif) return;
+
+        if (mode === 'attach') {
+            dispatch('selected', { gif: selectedGif, media: null });
+            selectedGif = null;
+            searchInput.set('');
+            return;
+        }
+
+        if ($uploadGifMutation.isPending) return;
 
         try {
             const payload = (selectedGif as any).isRecent ? (selectedGif as any).originalData : selectedGif;
@@ -155,21 +147,30 @@
     }
 
     async function loadMore() {
-        if (hasMore && !$currentQuery?.isFetching && $currentQuery?.fetchNextPage) {
+        if (hasMore && !$currentQuery.isFetching) {
             isLoadingMore = true;
             await $currentQuery.fetchNextPage();
             isLoadingMore = false;
         }
     }
 
-    function handleKeydown(event: KeyboardEvent) {
-        if (event.key === 'Escape') {
-            handleClose();
-        }
+    let sheetEntry: ModalEntry | null = null;
+    $: sheetIsTop = sheetEntry !== null && $modalStack.length > 0 && $modalStack[$modalStack.length - 1].id === sheetEntry.id;
+    $: sheetZIndex =
+        sheetEntry !== null
+            ? ($modalStack.find((e) => e.id === sheetEntry?.id)?.zIndex ?? LAYER_BASE.modal)
+            : LAYER_BASE.modal;
+
+    $: if (open && isMobile && !sheetEntry) {
+        sheetEntry = modalStackActions.open('modal');
+    } else if ((!open || !isMobile) && sheetEntry) {
+        modalStackActions.close(sheetEntry.id);
+        sheetEntry = null;
     }
 
-    function handleClickOutside(event: MouseEvent) {
-        if (containerEl && !containerEl.contains(event.target as Node) && !triggerButton?.contains(event.target as Node)) {
+    function handleKeydown(event: KeyboardEvent) {
+        if (!isMobile) return;
+        if (event.key === 'Escape' && sheetIsTop) {
             handleClose();
         }
     }
@@ -183,30 +184,30 @@
     // Lifecycle hooks
     onMount(() => {
         window.addEventListener('keydown', handleKeydown);
-        window.addEventListener('click', handleClickOutside);
         return () => {
             window.removeEventListener('keydown', handleKeydown);
-            window.removeEventListener('click', handleClickOutside);
+            if (sheetEntry) modalStackActions.close(sheetEntry.id);
         };
     });
 
-    // Reactive statements
-    $: if (isOpen && !isMobile && containerEl) {
-        setTimeout(() => adjustPosition(), 0);
-    }
+    onDestroy(() => {
+        if (sheetEntry) modalStackActions.close(sheetEntry.id);
+    });
 </script>
 
-{#if isOpen}
+{#if open}
     {#if isMobile}
-        <div 
-            class="gif-picker-backdrop" 
+        <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
+        <div
+            class="gif-picker-backdrop"
+            style={`z-index: ${sheetZIndex};`}
             bind:this={containerEl}
             on:click={handleBackdropClick}
-            transition:fade={{ duration: 200 }}
+            transition:fade={{ duration: BACKDROP_DURATION }}
             role="dialog"
             aria-label={$_('gif_picker.title')}
         >
-            <div class="gif-picker mobile" transition:slide={{duration: 300 }}>
+            <div class="gif-picker mobile" transition:overlayPop={{ origin: 'bottom' }}>
                 <div class="picker-header">
                     <div class="drag-handle"></div>
                     <div class="header-content">
@@ -264,7 +265,7 @@
                                         <div
                                             class="item"
                                             class:selected={selectedGif?.id === gif.id}
-                                            on:click={() => handleGifClick(gif)}
+                                            role="button" tabindex="0" on:keydown={(e) => handleGifKeydown(e, gif)} on:click={() => handleGifClick(gif)}
                                             title={gif.title}
                                         >
                                             <img
@@ -315,7 +316,7 @@
                                         <div
                                             class="item"
                                             class:selected={selectedGif?.id === gif.id}
-                                            on:click={() => handleGifClick(gif)}
+                                            role="button" tabindex="0" on:keydown={(e) => handleGifKeydown(e, gif)} on:click={() => handleGifClick(gif)}
                                             title={gif.title}
                                         >
                                             <img
@@ -346,7 +347,7 @@
                                     <button
                                         class="load-more"
                                         on:click={loadMore}
-                                        disabled={isLoadingMore || $currentQuery?.isFetching}
+                                        disabled={isLoadingMore || $currentQuery.isFetching}
                                     >
                                         {#if isLoadingMore}
                                             <div class="btn-spinner small"></div>
@@ -379,7 +380,7 @@
                                 <div
                                     class="item"
                                     class:selected={selectedGif?.id === gif.id}
-                                    on:click={() => handleGifClick(gif)}
+                                    role="button" tabindex="0" on:keydown={(e) => handleGifKeydown(e, gif)} on:click={() => handleGifClick(gif)}
                                     title={gif.title}
                                 >
                                     <img
@@ -410,7 +411,7 @@
                             <button
                                 class="load-more"
                                 on:click={loadMore}
-                                disabled={isLoadingMore || $currentQuery?.isFetching}
+                                disabled={isLoadingMore || $currentQuery.isFetching}
                             >
                                 {#if isLoadingMore}
                                     <div class="btn-spinner small"></div>
@@ -424,13 +425,16 @@
             </div>
         </div>
     {:else}
+        <Popover
+            {open}
+            trigger={triggerButton}
+            placement="bottom"
+            offset={8}
+            viewportPadding={16}
+            on:close={handleClose}
+        >
         <div
             class="gif-picker desktop"
-            style="left: {adjustedX}px; top: {adjustedY}px;"
-            bind:this={containerEl}
-            transition:fly={{ y: -20, duration: 200 }}
-            on:click|self={handleClickOutside}
-            role="dialog"
             aria-label={$_('gif_picker.title')}
         >
             <div class="picker-header">
@@ -487,7 +491,7 @@
                                     <div
                                         class="item"
                                         class:selected={selectedGif?.id === gif.id}
-                                        on:click={() => handleGifClick(gif)}
+                                        role="button" tabindex="0" on:keydown={(e) => handleGifKeydown(e, gif)} on:click={() => handleGifClick(gif)}
                                         title={gif.title}
                                     >
                                         <img
@@ -538,7 +542,7 @@
                             <div
                                 class="item"
                                 class:selected={selectedGif?.id === gif.id}
-                                on:click={() => handleGifClick(gif)}
+                                role="button" tabindex="0" on:keydown={(e) => handleGifKeydown(e, gif)} on:click={() => handleGifClick(gif)}
                                 title={gif.title}
                             >
                                 <img
@@ -569,7 +573,7 @@
                         <button
                             class="load-more"
                             on:click={loadMore}
-                            disabled={isLoadingMore || $currentQuery?.isFetching}
+                            disabled={isLoadingMore || $currentQuery.isFetching}
                         >
                             {#if isLoadingMore}
                                 <div class="btn-spinner small"></div>
@@ -602,7 +606,7 @@
                             <div
                                 class="item"
                                 class:selected={selectedGif?.id === gif.id}
-                                on:click={() => handleGifClick(gif)}
+                                role="button" tabindex="0" on:keydown={(e) => handleGifKeydown(e, gif)} on:click={() => handleGifClick(gif)}
                                 title={gif.title}
                             >
                                 <img
@@ -633,7 +637,7 @@
                         <button
                             class="load-more"
                             on:click={loadMore}
-                            disabled={isLoadingMore || $currentQuery?.isFetching}
+                            disabled={isLoadingMore || $currentQuery.isFetching}
                         >
                             {#if isLoadingMore}
                                 <div class="btn-spinner small"></div>
@@ -645,13 +649,12 @@
                 {/if}
             </div>
         </div>
+        </Popover>
     {/if}
 {/if}
 
 <style>
     .gif-picker.desktop {
-        position: fixed;
-        z-index: 1000;
         width: 360px;
         max-height: 480px;
         background: var(--color-bg-elevated);
@@ -668,8 +671,7 @@
         left: 0;
         right: 0;
         bottom: 0;
-        background: rgba(0, 0, 0, 0.5);
-        z-index: 1000;
+        background: var(--scrim);
         display: flex;
         align-items: flex-end;
         justify-content: center;
@@ -682,7 +684,7 @@
         max-height: 85vh;
         background: var(--color-bg-elevated);
         border-radius: 20px 20px 0 0;
-        box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
+        box-shadow: 0 -4px 20px var(--shadow-color);
         display: flex;
         flex-direction: column;
         overflow: hidden;
@@ -739,6 +741,7 @@
         font-size: 16px;
         border-radius: 12px;
         -webkit-appearance: none;
+        appearance: none;
     }
 
     .gif-picker.desktop .search-input {
@@ -750,7 +753,7 @@
 
     .search-input {
         width: 100%;
-        border: 1px solid var(--color-border);
+        border: none;
         background: var(--color-bg);
         color: var(--color-text);
         outline: none;
@@ -759,6 +762,7 @@
 
     .search-input::placeholder {
         color: var(--color-text-muted);
+        text-overflow: ellipsis;
     }
 
     .gif-picker.mobile .clear-search {
@@ -810,7 +814,7 @@
 
     .close:hover {
         color: var(--color-text);
-        background: var(--color-bg-hover);
+        background: var(--overlay-hover);
         transform: scale(1.05);
     }
 
@@ -958,7 +962,7 @@
         cursor: pointer;
         border: 2px solid transparent;
         transition: all 0.2s ease;
-        background: var(--color-bg-hover);
+        background: var(--overlay-hover);
     }
 
     .gif-picker.mobile .item {
@@ -978,14 +982,14 @@
     .item-overlay {
         position: absolute;
         inset: 0;
-        background: rgba(0, 0, 0, 0.6);
+        background: var(--scrim);
         display: flex;
         align-items: center;
         justify-content: center;
     }
 
     .gif-picker.mobile .item-overlay {
-        background: rgba(0, 0, 0, 0.7);
+        background: var(--scrim-strong);
     }
 
     .gif-picker.mobile .send-btn {
@@ -1085,15 +1089,15 @@
     .gif-picker.mobile .btn-spinner {
         width: 18px;
         height: 18px;
-        border: 2px solid rgba(255, 255, 255, 0.3);
-        border-top: 2px solid white;
+        border: 2px solid var(--on-media-border);
+        border-top: 2px solid var(--on-media-text);
     }
 
     .gif-picker.desktop .btn-spinner {
         width: 16px;
         height: 16px;
-        border: 2px solid rgba(255, 255, 255, 0.3);
-        border-top: 2px solid white;
+        border: 2px solid var(--on-media-border);
+        border-top: 2px solid var(--on-media-text);
     }
 
     .btn-spinner {

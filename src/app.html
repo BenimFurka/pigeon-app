@@ -2,18 +2,96 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
   <meta name="description" content="Pigeon Messaging App" />
-  
+
   <meta name="theme-color" content="#4a90e2" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Pigeon" />
-  
+
   <link rel="icon" href="%sveltekit.assets%/favicon.png" type="image/png" />
 
   <!-- link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" /-->
-  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var THEME_VARIANTS = ['dark', 'light'];
+
+      function read(key) {
+        try {
+          return window.localStorage.getItem(key);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function readNumber(key, fallback) {
+        var raw = read(key);
+        if (raw == null) return fallback;
+        var n = Number(raw);
+        return isFinite(n) ? Math.max(0, Math.min(360, Math.round(n))) : fallback;
+      }
+
+      function readUnit(key, fallback, min, max) {
+        var raw = read(key);
+        if (raw == null) return fallback;
+        var n = Number(raw);
+        return isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+      }
+
+      var variant = read('theme');
+      if (THEME_VARIANTS.indexOf(variant) === -1) {
+        variant =
+          window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+            ? 'light'
+            : 'dark';
+      }
+      root.dataset.theme = variant;
+      root.style.colorScheme = variant;
+
+      var mods = (read('pigeon_theme_modifiers') || '').split(',');
+      root.dataset.modOled = mods.indexOf('oled') === -1 ? 'off' : 'on';
+      root.dataset.modDim = mods.indexOf('dim') === -1 ? 'off' : 'on';
+      root.dataset.modContrast = mods.indexOf('contrast') === -1 ? 'off' : 'on';
+
+
+      if (read('pigeon_color_model') === 'oklch-1') {
+        root.style.setProperty('--hue-accent', String(readNumber('pigeon_accent_hue', 275.43)));
+        root.style.setProperty('--accent-l', String(readUnit('pigeon_accent_lightness', 0.5046, 0.05, 0.98)));
+        root.style.setProperty('--accent-c', String(readUnit('pigeon_accent_saturation', 0.1569, 0, 0.37)));
+
+        if (read('pigeon_bg_hue_linked') === '0' && root.dataset.modOled !== 'on') {
+          root.style.setProperty('--hue-bg', String(readNumber('pigeon_bg_hue', 275.43)));
+          root.style.setProperty('--bg-l', String(readUnit('pigeon_bg_lightness', 0.1656, 0, 1)));
+          root.style.setProperty('--bg-c', String(readUnit('pigeon_bg_saturation', 0.0086, 0, 0.37)));
+        }
+
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute(
+            'content',
+            'oklch(' +
+              readUnit('pigeon_accent_lightness', 0.5046, 0.05, 0.98) +
+              ' ' +
+              readUnit('pigeon_accent_saturation', 0.1569, 0, 0.37) +
+              ' ' +
+              readNumber('pigeon_accent_hue', 275.43) +
+              ')'
+          );
+        }
+      } else {
+        var legacyMeta = document.querySelector('meta[name="theme-color"]');
+        if (legacyMeta) legacyMeta.setAttribute('content', 'oklch(0.5046 0.1569 275.43)');
+      }
+
+      var own = read('pigeon_own_bubble');
+      root.dataset.ownBubble = own === 'neutral' ? 'neutral' : 'accent';
+      var other = read('pigeon_other_bubble');
+      root.dataset.otherBubble = other === 'accent' ? 'accent' : 'neutral';
+    })();
+  </script>
+
   <title>Pigeon App</title>
   %sveltekit.head%
 </head>

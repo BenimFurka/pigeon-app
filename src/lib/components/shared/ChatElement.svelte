@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { ChatPreview, MessageMedia } from '$lib/types/models';
+    import type { ChatPreview } from '$lib/types/models';
     import { useQueryClient } from '@tanstack/svelte-query';
     import Avatar from '$lib/components/shared/Avatar.svelte';
     import { createEventDispatcher, onDestroy } from 'svelte';
@@ -10,7 +10,9 @@
     import { _, format } from 'svelte-i18n';
     import { getServerUrl } from '$lib/config';
     import { getMediaTypeName } from '$lib/utils/media';
-    import MarkdownIt from 'markdown-it';
+    import { renderMarkdownInline } from '$lib/utils/markdown';
+    import { formatCount } from '$lib/utils/count';
+    import { Eye, Bookmark } from 'lucide-svelte';
 
     // Props
     export let chat: ChatPreview;
@@ -18,15 +20,6 @@
 
     // Event dispatcher
     const dispatch = createEventDispatcher<{ select: { chat: ChatPreview } }>();
-    
-    // Markdown parser
-    const md = new MarkdownIt({
-        html: false,
-        linkify: true,
-        typographer: false,
-        breaks: false,
-        xhtmlOut: false,
-    });
 
     // Stores
     const queryClient = useQueryClient();
@@ -38,13 +31,14 @@
     let unsubscribePresence = () => {};
 
     // Computed values
-    $: counterpartId = chat.chat_type === ChatType.DM ? chat.other_user?.id as number | undefined ?? null : null;
-    $: renderedLastMessageContent = chat.last_message?.content ? (() => {
-        const plainText = chat.last_message.content;
-        return md.render(plainText).trim();
-    })() : '';
+    $: counterpartId = chat.chat_type === ChatType.DM ? chat.other_user?.id ?? null : null;
+    $: isSaved = chat.chat_type === ChatType.SAVED;
+    $: renderedLastMessageContent = chat.last_message?.content ? renderMarkdownInline(chat.last_message.content, { mathPlaceholder: $_('common.formula') }) : '';
 
-    $: if (chat) {
+    $: lastMessageViews = chat.chat_type === ChatType.CHANNEL ? chat.last_message?.views_count ?? 0 : 0;
+    $: lastMessageViewsLabel = lastMessageViews <= 0 ? '' : formatCount(lastMessageViews);
+
+    $: {
         if (chat.chat_type === ChatType.DM && counterpartId) {
             const presenceData = get(presenceStore)[counterpartId];
             if (!presenceData || isOlderThan(presenceData.updatedAt, { minutes: 5 })) {
@@ -61,8 +55,8 @@
         }
     }
 
-    $: if (chat?.chat_type === ChatType.DM) {
-        const counterpartId = chat.other_user?.id as number | undefined ?? null;
+    $: if (chat.chat_type === ChatType.DM) {
+        const counterpartId = chat.other_user?.id ?? null;
         if (typeof counterpartId === 'number') {
             unsubscribePresence();
             
@@ -112,14 +106,18 @@
     on:keydown={handleKeydown}
 >
     <div class="avatar-wrapper">
-        <Avatar avatarUrl={chat.other_user && chat.chat_type === "DM" ? chat.other_user.avatar_url : chat.avatar_url} size="medium" />
+        {#if isSaved}
+            <div class="saved-avatar" aria-hidden="true"><Bookmark size={22} /></div>
+        {:else}
+            <Avatar avatarUrl={chat.other_user && chat.chat_type === "DM" ? chat.other_user.avatar_url : chat.avatar_url} size={48} />
+        {/if}
         {#if chat.chat_type === ChatType.DM && isOnline}
             <span class="online-dot" aria-hidden="true"></span>
         {/if}
     </div>
     <div class="chat-info">
         <div class="chat-header">
-            <span class="chat-name">{chat.other_user && chat.chat_type === "DM" ? chat.other_user.name : chat.name}</span>
+            <span class="chat-name">{isSaved ? $_('chat.saved') : chat.other_user && chat.chat_type === "DM" ? chat.other_user.name : chat.name}</span>
             <span class="header-right">
                 {#if typeof chat.unread_count === 'number' && chat.unread_count > 0}
                     <span class="unread-badge" aria-label="{chat.unread_count} {$_('chat_element.unread_count')}">{chat.unread_count > 99 ? '99+' : chat.unread_count}</span>
@@ -131,7 +129,7 @@
         </div>
         <div class="last-message">
             {#if chat.last_message}
-                {#if chat.last_user}
+                {#if chat.last_user && !isSaved}
                     <span class="sender-name">{chat.last_user.name}: </span>
                 {/if}
                 {#if chat.last_message.media && chat.last_message.media.length > 0}
@@ -147,10 +145,18 @@
                             />
                         {/if}
                         <em class="attachment-type">{getMediaTypeName(chat.last_message.media[0], $_)}</em>
-                        {#if chat.last_message.content} <span class="message-text-preview">{@html renderedLastMessageContent}</span>{/if}
+                        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                        {#if chat.last_message.content} <span class="message-text-preview markdown-inline">{@html renderedLastMessageContent}</span>{/if}
                     </span>
                 {:else}
-                    <span class="last-message-content"><span class="message-text-preview">{@html renderedLastMessageContent}</span></span>
+                    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                    <span class="last-message-content"><span class="message-text-preview markdown-inline">{@html renderedLastMessageContent}</span></span>
+                {/if}
+                {#if lastMessageViewsLabel}
+                    <span class="views-count">
+                        <Eye size={12} />
+                        <span>{lastMessageViewsLabel}</span>
+                    </span>
                 {/if}
             {:else}
                 <span class="last-message empty">{$_('chat_element.no_messages')}</span>
@@ -160,57 +166,62 @@
 </div>
 
 <style lang="scss">
-    @import '../../../styles/markdown/markdown-inline.scss';
-
     .chat-element {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 4px;
+        gap: 12px;
+        padding: 10px 14px;
         cursor: pointer;
-        border-radius: 8px;
-        opacity: 0.85;
-        margin: 2px;
-        transition: var(--transition);
-        min-height: 60px;
-        max-height: 60px;
+        border-radius: 0;
+        transition: background-color var(--transition-fast);
+        min-height: 64px;
+        max-height: 64px;
         height: auto;
         box-sizing: border-box;
-        width: calc(100% - 8px);
-        max-width: 100%;
-        overflow: hidden;
+        width: 100%;
         outline: none;
-        background: var(--color-bg-elevated);
     }
 
     .avatar-wrapper {
         position: relative;
         display: inline-flex;
+        --online-dot-size: 14px;
+    }
+
+    .saved-avatar {
+        --avatar-radius: var(--radius-squircle, 22.7%);
+        width: 48px;
+        height: 48px;
+        border-radius: var(--avatar-radius);
+        background: var(--color-accent-soft);
+        color: var(--color-accent);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
     }
 
     .online-dot {
         position: absolute;
-        bottom: -2px;
-        right: -2px;
-        width: 10px;
-        height: 10px;
+        bottom: calc(var(--online-dot-size) * -0.2);
+        right: calc(var(--online-dot-size) * -0.2);
+        width: var(--online-dot-size);
+        height: var(--online-dot-size);
         border-radius: 50%;
         background: var(--color-online);
-        border: 2px solid var(--color-bg-elevated);
+        border: var(--online-dot-border, 2px) solid var(--color-bg);
     }
 
     .chat-element .sender-name {
-        color: var(--color-text-button)
+        font-weight: 500;
     }
 
     .chat-element:hover {
-        opacity: 1;
-        backdrop-filter: var(--hover-filter);
+        background: var(--overlay-hover);
     }
-    
+
     .chat-element.selected {
-        opacity: 1;
-        background: var(--color-accent);
+        background: var(--color-accent-soft);
     }
 
     .chat-info {
@@ -251,11 +262,6 @@
         align-items: center;
         justify-content: center;
     }
-
-    .chat-element.selected .unread-badge {
-        background: var(--color-button-text);
-        color: var(--color-accent);
-    }
         
     .chat-name {
         color: var(--color-text);
@@ -274,6 +280,7 @@
         white-space: nowrap;
         margin-left: 8px;
         flex-shrink: 0;
+        transition: color var(--transition-fast), opacity var(--transition-fast);
     }
     
     .last-message {
@@ -289,6 +296,7 @@
         display: flex;
         align-items: center;
         gap: 4px;
+        transition: color var(--transition-fast), opacity var(--transition-fast);
     }
     
     .last-message-content {
@@ -301,11 +309,12 @@
         flex: 1;
         min-width: 0;
     }
-
+    
     .chat-element.selected .last-message,
+    .chat-element.selected .sender-name,
     .chat-element.selected .chat-name,
     .chat-element.selected .timestamp {
-        color: var(--color-button-text);
+        opacity: 1;
     }
     
     .mini-thumbnail {
@@ -326,9 +335,18 @@
         font-style: italic;
         opacity: 0.5;
     }
+
+    .views-count {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        flex-shrink: 0;
+        margin-left: auto;
+        padding-left: 6px;
+    }
     
     .message-text-preview {
-        @extend .markdown-inline;
+        display: inline;
     }
 
 </style>

@@ -1,6 +1,6 @@
-import { writable, derived } from 'svelte/store';
-import type { AudioMedia, VoiceMedia, MessageMedia } from '$lib/types/models';
-import { getServerUrl } from '$lib/config';
+import { writable } from 'svelte/store';
+import type { AudioMedia, VoiceMedia } from '$lib/types/models';
+import { resolveMediaUrl } from '$lib/media-cache';
 
 export type AudioPlaybackState = {
   media: (AudioMedia | VoiceMedia) | null;
@@ -14,7 +14,7 @@ export type AudioPlaybackState = {
 };
 
 function createAudioPlayerStore() {
-  const { subscribe, set, update } = writable<AudioPlaybackState>({
+  const { subscribe, update } = writable<AudioPlaybackState>({
     media: null,
     blobUrl: null,
     isPlaying: false,
@@ -26,7 +26,7 @@ function createAudioPlayerStore() {
   });
 
   let audioElement: HTMLAudioElement | null = null;
-  let progressInterval: number | null = null;
+  let progressInterval: ReturnType<typeof setInterval> | null = null;
 
   function initAudioElement() {
     if (audioElement) {
@@ -34,40 +34,40 @@ function createAudioPlayerStore() {
       audioElement.src = '';
       audioElement = null;
     }
-    audioElement = new Audio();
-    audioElement.volume = getVolume();
-    audioElement.addEventListener('loadedmetadata', () => {
-      update(state => ({ ...state, duration: audioElement!.duration, isLoading: false }));
+    const el = new Audio();
+    audioElement = el;
+    el.volume = getVolume();
+    el.addEventListener('loadedmetadata', () => {
+      update((state) => ({ ...state, duration: el.duration, isLoading: false }));
     });
-    audioElement.addEventListener('ended', () => stop());
-    audioElement.addEventListener('timeupdate', () => {
-      if (audioElement) {
-        update(state => ({ ...state, currentTime: audioElement.currentTime }));
-      }
+    el.addEventListener('ended', () => stop());
+    el.addEventListener('timeupdate', () => {
+      update((state) => ({ ...state, currentTime: el.currentTime }));
     });
   }
 
   function getVolume(): number {
     let volume = 0.7;
-    update(state => { volume = state.volume; return state; });
+    update((state) => {
+      volume = state.volume;
+      return state;
+    });
     return volume;
   }
 
   async function load(media: AudioMedia | VoiceMedia) {
     stop();
     initAudioElement();
-    update(state => ({ ...state, isLoading: true, error: null, media }));
+    update((state) => ({ ...state, isLoading: true, error: null, media }));
 
     try {
-      const url = getMediaFileUrl(media);
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`Ошибка загрузки: ${response.status}`);
-      const blob = await response.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      audioElement!.src = blobUrl;
-      audioElement!.load();
+      const blobUrl = await resolveMediaUrl(media.file_url);
+      const el = audioElement;
+      if (!el) return;
+      el.src = blobUrl;
+      el.load();
 
-      update(state => ({
+      update((state) => ({
         ...state,
         blobUrl,
         isLoading: false,
@@ -76,21 +76,25 @@ function createAudioPlayerStore() {
         isPlaying: false,
       }));
     } catch (err) {
-      update(state => ({ ...state, isLoading: false, error: err.message }));
+      update((state) => ({
+        ...state,
+        isLoading: false,
+        error: err instanceof Error ? err.message : String(err),
+      }));
     }
   }
 
   function play() {
     if (!audioElement || !audioElement.src) return;
-    audioElement.play();
-    update(state => ({ ...state, isPlaying: true }));
+    void audioElement.play();
+    update((state) => ({ ...state, isPlaying: true }));
     startProgressInterval();
   }
 
   function pause() {
     if (!audioElement) return;
     audioElement.pause();
-    update(state => ({ ...state, isPlaying: false }));
+    update((state) => ({ ...state, isPlaying: false }));
     stopProgressInterval();
   }
 
@@ -100,9 +104,7 @@ function createAudioPlayerStore() {
       audioElement.currentTime = 0;
     }
     stopProgressInterval();
-    const currentBlob = getBlobUrl();
-    if (currentBlob) URL.revokeObjectURL(currentBlob);
-    update(state => ({
+    update((state) => ({
       ...state,
       media: null,
       blobUrl: null,
@@ -115,23 +117,25 @@ function createAudioPlayerStore() {
   }
 
   function seekTo(seconds: number) {
-    if (audioElement && audioElement.duration) {
-      audioElement.currentTime = Math.min(Math.max(0, seconds), audioElement.duration);
-      update(state => ({ ...state, currentTime: audioElement.currentTime }));
+    const el = audioElement;
+    if (el && el.duration) {
+      el.currentTime = Math.min(Math.max(0, seconds), el.duration);
+      update((state) => ({ ...state, currentTime: el.currentTime }));
     }
   }
 
   function setVolume(vol: number) {
     const newVol = Math.min(1, Math.max(0, vol));
     if (audioElement) audioElement.volume = newVol;
-    update(state => ({ ...state, volume: newVol }));
+    update((state) => ({ ...state, volume: newVol }));
   }
 
   function startProgressInterval() {
     if (progressInterval) clearInterval(progressInterval);
     progressInterval = setInterval(() => {
-      if (audioElement) {
-        update(state => ({ ...state, currentTime: audioElement.currentTime }));
+      const el = audioElement;
+      if (el) {
+        update((state) => ({ ...state, currentTime: el.currentTime }));
       }
     }, 200);
   }
@@ -143,27 +147,27 @@ function createAudioPlayerStore() {
     }
   }
 
-  function getMediaFileUrl(media: AudioMedia | VoiceMedia): string {
-    return getUrl(media.file_url);
-  }
-  
-  function getUrl(path: string): string {
-      const baseUrl = getServerUrl();
-      const cleanPath = path.startsWith('/') ? path.slice(1) : path;
-      return `${baseUrl}/${cleanPath}`;
+  async function playMedia(media: AudioMedia | VoiceMedia) {
+    await load(media);
+    play();
   }
 
-  function getBlobUrl(): string | null {
-    let url = null;
-    update(state => { url = state.blobUrl; return state; });
-    return url;
+  function toggle() {
+    if (!audioElement || !audioElement.src) return;
+    if (audioElement.paused) {
+      play();
+    } else {
+      pause();
+    }
   }
 
   return {
     subscribe,
     load,
     play,
+    playMedia,
     pause,
+    toggle,
     stop,
     seekTo,
     setVolume,

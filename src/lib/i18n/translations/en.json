@@ -1,4 +1,13 @@
 {
+  "_meta": {
+    "language": "en",
+    "name": "English"
+  },
+  "bottom_nav": {
+    "label": "Main navigation",
+    "chats": "Chats",
+    "settings": "Settings"
+  },
   "settings": {
     "title": "Settings",
     "nav": {
@@ -6,8 +15,58 @@
       "appearance": "Appearance",
       "hotkeys": "Hotkeys",
       "notifications": "Notifications",
-      "experimental": "Experimental",
+      "media": "Media",
+      "privacy": "Privacy",
+      "developer": "Developer",
       "config": "Configuration"
+    },
+    "privacy": {
+      "sectionTitle": "Privacy",
+      "loading": "Loading privacy settings...",
+      "loadError": "Failed to load privacy settings",
+      "modeEveryone": "Everyone",
+      "modeNobody": "Nobody",
+      "actions": {
+        "avatar": {
+          "title": "See my avatar",
+          "hint": "Who can see your profile picture"
+        },
+        "bio": {
+          "title": "See my bio",
+          "hint": "Who can read your “About” text"
+        },
+        "last_seen": {
+          "title": "See when I'm online",
+          "hint": "Who can see your online status and last seen time"
+        },
+        "send_message": {
+          "title": "Message me",
+          "hint": "Who can start a direct message with you"
+        },
+        "add_to_group": {
+          "title": "Add me to groups",
+          "hint": "Who can add you to group chats"
+        }
+      },
+      "exceptions": {
+        "title": "Exceptions",
+        "empty": "No exceptions",
+        "add": "Add",
+        "searchPlaceholder": "Search user...",
+        "decisionAllow": "Always allow",
+        "decisionDeny": "Always deny",
+        "remove": "Remove exception"
+      },
+      "blockedSettings": {
+        "title": "What blocked users can see",
+        "hint": "Blocked users can never message you or add you to groups.",
+        "avatar": "Avatar",
+        "bio": "Bio",
+        "last_seen": "Last seen"
+      },
+      "blockedTitle": "Blocked users",
+      "blockedEmpty": "You haven't blocked anyone",
+      "unblock": "Unblock"
     },
     "profile": {
       "sectionTitle": "Profile",
@@ -16,6 +75,8 @@
       "nameLabel": "Name",
       "namePlaceholder": "Your name",
       "usernameLabel": "Username",
+      "usernamePlaceholder": "username (3-32 chars: letters, digits, _)",
+      "usernameInvalid": "Username: 3-32 chars, Latin letters, digits and _ only",
       "bioLabel": "About",
       "bioPlaceholder": "Tell about yourself",
       "saving": "Saving...",
@@ -25,17 +86,69 @@
       "avatarError": "Failed to upload avatar",
       "avatar": "Avatar",
       "information": "Information",
-      "account": "Account"
+      "account": "Account",
+      "unavailable": "Profile is unavailable"
     },
     "appearance": {
       "sectionTitle": "Appearance",
-      "themeTitle": "Interface theme",
-      "themeCurrentDark": "Current theme: Dark",
-      "themeCurrentLight": "Current theme: Light",
-      "toggle": "Toggle",
       "accentTitle": "Accent color",
       "accentHint": "Hue of the accent palette. Other UI colors are derived from it.",
-      "accentReset": "Reset"
+      "accentReset": "Reset",
+      "accentSliders": "Accent color sliders",
+      "bgHueTitle": "Background hue",
+      "bgHueHint": "Adjust the background color tone",
+      "bgLinkTitle": "Link accent to background",
+      "bgLinkHint": "Background takes the accent hue so the palette looks unified",
+      "bgLinkHintPure": "With a solid background the bg hue is not configurable - the accent stays the only color source",
+      "bgSliders": "Background color sliders",
+      "ownBubbleTitle": "Own messages",
+      "ownBubbleHint": "Accent background for your own bubbles",
+      "otherBubbleTitle": "Other messages",
+      "otherBubbleHint": "Accent background for other people's bubbles",
+      "pinnedNotice": "Theme tokens are pinned to a saved theme.",
+      "paletteReset": "Reset palette",
+      "openThemes": "Themes, import & export",
+      "variantDark": "Dark",
+      "variantLight": "Light",
+      "variantTitle": "Theme",
+      "variantDarkHint": "Dark interface",
+      "variantLightHint": "Light interface",
+      "modifiersTitle": "Modifiers",
+      "modOled": "OLED black",
+      "modDim": "Dim",
+      "modContrast": "High contrast",
+      "modOledHint": "Pure black background for OLED screens",
+      "modDimHint": "Softer colors, easier on the eyes",
+      "modContrastHint": "Stronger contrast for readability",
+      "themes": {
+        "title": "Themes",
+        "bundledTitle": "Built-in",
+        "savedTitle": "Saved",
+        "savedEmpty": "No saved themes yet",
+        "applied": "Theme “{name}” applied",
+        "share": "Share",
+        "importShort": "Import"
+      },
+      "removeTheme": "Remove theme {name}",
+      "themeName": "Theme name",
+      "saveToLibrary": "Save to library",
+      "exportFile": "Export to file",
+      "exportClipboard": "Copy to clipboard",
+      "importClipboard": "Import from clipboard",
+      "exportPalette": "Export palette only",
+      "exported": "Theme exported",
+      "paletteExported": "Palette copied",
+      "copied": "Copied to clipboard",
+      "clipboardFailed": "Clipboard access failed",
+      "importFailed": "Import failed: {reason}",
+      "importedWithNotes": "Imported with notes: {note}",
+      "imported": "Theme imported",
+      "saved": "Theme “{name}” saved",
+      "libraryFull": "Theme library is full (max {max})",
+      "removed": "Theme removed",
+      "lightness": "Lightness",
+      "chroma": "Chroma",
+      "hue": "Hue"
     },
     "hotkeys": {
       "sectionTitle": "Hotkeys",
@@ -45,7 +158,8 @@
       "send_message": "Send message",
       "pressKey": "Press a key…",
       "reset": "Reset to defaults",
-      "send_message_full_editor": "Send message (Full Editor)"
+      "send_message_full_editor": "Send message (Full Editor)",
+      "focus_search": "Focus search"
     },
     "notifications": {
       "sectionTitle": "Notifications",
@@ -56,14 +170,62 @@
       "newsTitle": "Show news",
       "newsHint": "Display news and announcements"
     },
-    "experimental": {
-      "sectionTitle": "Experimental",
-      "newsTitle": "Show news",
+    "developer": {
+      "sectionTitle": "Developer",
       "newsHint": "Display news and announcements",
       "fullEditorTitle": "Enable full editor",
       "fullEditorHint": "Allow opening the full message editor from the input",
-      "sendKeyTitle": "Send key",
-      "sendKeyHint": "Choose which key combination sends messages"
+      "sendKeyHint": "Choose which key combination sends messages",
+      "bots": {
+        "rowTitle": "Bots",
+        "rowHint": "Create and manage bots",
+        "title": "My bots",
+        "loading": "Loading...",
+        "loadError": "Failed to load bots",
+        "emptyTitle": "You don't have any bots yet",
+        "emptyHint": "Create your first bot to get started",
+        "create": "Create bot",
+        "createTitle": "Create bot",
+        "creating": "Creating...",
+        "createError": "Failed to create bot",
+        "required": "Username and name are required",
+        "invalidUsername": "Username: 3-32 characters, Latin letters, digits and _ only",
+        "username": "Username",
+        "usernamePlaceholder": "my_bot",
+        "usernameHint": "3-32 characters: Latin letters, digits and underscore",
+        "name": "Display name",
+        "namePlaceholder": "My bot",
+        "bio": "Bio",
+        "bioPlaceholder": "Bot description...",
+        "createdAt": "Created",
+        "changeAvatar": "Change avatar",
+        "uploading": "Uploading...",
+        "avatarTooLarge": "File is too large. Maximum size: 5 MB",
+        "delete": "Delete bot",
+        "deleting": "Deleting...",
+        "deleteConfirm": "Delete this bot? This action cannot be undone.",
+        "tokensTitle": "Tokens",
+        "tokensEmpty": "No tokens created",
+        "createToken": "Create token",
+        "tokenNamePlaceholder": "Production Token",
+        "tokenNameRequired": "Enter a token name",
+        "tokenCreated": "Your new token - save it, it won't be shown again:",
+        "copy": "Copy",
+        "copied": "Copied",
+        "created": "Created",
+        "lastUsed": "Last used",
+        "active": "Active",
+        "inactive": "Inactive",
+        "webhooksTitle": "Webhooks",
+        "webhooksEmpty": "No webhooks created",
+        "createWebhook": "Create webhook",
+        "webhookUrlPlaceholder": "https://example.com/webhook",
+        "webhookSecretPlaceholder": "Secret (optional)",
+        "webhookUrlRequired": "Enter a webhook URL",
+        "eventsHint": "By default the bot sends the message event"
+      },
+      "advancedAppearanceTitle": "Advanced appearance",
+      "advancedAppearanceHint": "OKLCH color sliders and theme management"
     },
     "config": {
       "sectionTitle": "Configuration",
@@ -89,7 +251,15 @@
       "configUnavailable": "Configuration not available.",
       "saveError": "Failed to save configuration"
     },
-    "confirmReset": "Reset configuration to defaults?"
+    "media": {
+      "sectionTitle": "Media viewer",
+      "wheelTitle": "Mouse wheel",
+      "wheelHint": "What the wheel does over images",
+      "wheelZoom": "Zoom",
+      "wheelNavigate": "Switch images",
+      "zoomTitle": "Double-click zoom",
+      "zoomHint": "Double-click toggles zoom in the viewer"
+    }
   },
   "auth": {
     "login": "Login",
@@ -114,7 +284,17 @@
     "updating": "Updating...",
     "reset_password": "Reset Password",
     "back_to_login": "Back to login",
-    "forgot_password": "Forgot password?"
+    "forgot_password": "Forgot password?",
+    "check_spam": "Check your spam folder",
+    "placeholders": {
+      "login": "Email or username",
+      "password": "••••••••",
+      "display_name": "How others see you",
+      "username": "ivan_petrov",
+      "email": "name@example.com",
+      "code": "Paste the code from the email",
+      "new_password": "••••••••"
+    }
   },
   "chat_element": {
     "no_messages": "No messages",
@@ -154,7 +334,13 @@
     "photo_removed": "Chat photo removed",
     "group_created": "Group created",
     "channel_created": "Channel created",
-    "pinned": "pinned a message"
+    "edit_placeholder": "Edit message",
+    "pinned_by": "pinned a message",
+    "pinned_media": "pinned media",
+    "reply_not_loaded": "Original message not loaded",
+    "send_failed_retry": "Failed to send. Tap to retry.",
+    "unpinned_by": "unpinned a message",
+    "views_title": "Views: {views}"
   },
   "message_list": {
     "no_messages": "No messages",
@@ -163,6 +349,8 @@
     "start_group_dialog": "Be the first to start a dialog in this group",
     "no_posts": "No posts",
     "subscribe_for_updates": "There are no posts yet. Subscribe to not miss updates",
+    "saved_empty_title": "Save messages here",
+    "saved_empty_hint": "Right-click any message and choose \"Save to Saved\" - a copy will appear here. This is your private space: nobody else can see it. You can also just write notes to yourself.",
     "loading": "Loading...",
     "new_messages": "New messages",
     "loading_messages": "Loading messages...",
@@ -180,13 +368,16 @@
     "attach_file": "Attach file",
     "write_reply": "Write a reply...",
     "write_message": "Write a message...",
+    "write_reply_short": "Reply...",
+    "write_message_short": "Message...",
     "select_gif": "Select GIF",
     "select_emoji": "Emoji",
     "open_gif_panel": "Open GIF panel",
     "send_enter": "Send (Enter)",
     "send_message": "Send message",
-    "send_shift_enter": "Send (Shift+Enter)",
-    "send_ctrl_enter": "Send (Ctrl+Enter)"
+    "open_full_editor": "Open full editor",
+    "send_failed_not_connected": "Not connected",
+    "send_failed_unknown": "Failed to send"
   },
   "full_editor": {
     "title": "Compose message",
@@ -205,8 +396,16 @@
     "horizontal_rule": "Horizontal rule",
     "inline_math": "Inline math",
     "placeholder": "Write your message... (Ctrl+Enter to send)",
+    "edit_title": "Edit message",
+    "save": "Save",
     "send": "Send",
-    "send_hint": "Send (Ctrl+Enter)"
+    "add_column": "Add column",
+    "add_row": "Add row",
+    "gif_load_error": "Failed to load GIF",
+    "insert_table": "Insert table",
+    "remove_column": "Remove column",
+    "remove_row": "Remove row",
+    "task_list": "Task list"
   },
   "codemirror_editor": {
     "placeholder": "Write a message..."
@@ -245,17 +444,28 @@
     "select_files": "Select Files",
     "max_file_size": "Max file size: {size}",
     "add_files_or_message": "Please add files or a message",
-    "wait_for_upload": "Please wait for files to finish uploading",
-    "upload_error": "Failed to upload file",
     "file_too_large": "File {fileName} is too large. Max size is {maxSize}",
     "attachments_count": "{count, plural, one {# attachment} other {# attachments}}",
     "add_message_text": "Add a message (optional)",
     "file_upload": "File Upload",
-    "message": "Message",
-    "add_more_files": "Add more files"
+    "add_more_files": "Add more files",
+    "attach": "Attach",
+    "no_permission": "You don't have permission to attach files",
+    "open_full_editor": "Open full editor",
+    "will_upload_on_send": "Will be uploaded on send"
+  },
+  "gallery": {
+    "title": "Choose files",
+    "media": "Media",
+    "audio": "Audio",
+    "files": "Files",
+    "attach": "Attach",
+    "attach_count": "{count, plural, one {Attach # item} other {Attach # items}}",
+    "permission_needed": "Access to media is required to show your gallery",
+    "allow_access": "Allow access",
+    "empty": "Nothing here yet"
   },
   "chat_list": {
-    "search_results": "Search results",
     "searching": "Searching...",
     "nothing_found": "Nothing found",
     "chats": "Chats",
@@ -263,19 +473,38 @@
     "users": "Users",
     "bot": "bot",
     "messages": "Messages",
+    "tab_all": "All",
     "loading_chats": "Loading chats...",
     "no_chats": "No chats"
   },
+  "search_input": {
+    "clear": "Clear search"
+  },
+  "chat_search": {
+    "placeholder": "Search in {chat}",
+    "hint": "Type to search messages in this chat",
+    "list_view": "List",
+    "jump_prev": "Previous match",
+    "jump_next": "Next match",
+    "close_search": "Close search"
+  },
+  "search_filter": {
+    "all": "All chats",
+    "current": "This chat"
+  },
   "chat_header": {
     "back_to_chat_list": "Back to chat list",
-    "members": "members",
-    "subscribers": "subscribers",
+    "search_in_chat": "Search in chat",
+    "members": "{count, plural, one {# member} other {# members}}",
+    "subscribers": "{count, plural, one {# subscriber} other {# subscribers}}",
     "more_options": "More options"
   },
   "sidebar": {
     "settings": "Settings",
     "create_chat": "Create Chat",
-    "search_placeholder": "Search..."
+    "search_placeholder": "Search...",
+    "join_by_invite": "Join by invite link",
+    "resize_panel": "Resize panel"
   },
   "common": {
     "language": {
@@ -294,25 +523,27 @@
       "sticker": "Sticker"
     },
     "cancel": "Cancel",
-    "send": "Send",
     "close": "Close",
     "download": "Download",
     "remove": "Remove",
     "done": "Done",
     "searching": "Searching",
     "not_found": "Not found",
-    "online": "Online",
-    "offline": "Offline",
-    "unmute": "Unmute",
-    "mute": "Mute",
-    "volume": "Volume",
-    "exit_fullscreen": "Exit Fullscreen",
-    "fullscreen": "Fullscreen",
-    "browser_not_support_video": "Your browser does not support video"
+    "formula": "Formula",
+    "loading": "Loading",
+    "pause": "Pause",
+    "play": "Play",
+    "save": "Save"
   },
   "profile_modal": {
     "user_profile": "User Profile",
-    "send_message": "Send Message"
+    "send_message": "Send Message",
+    "copy_link": "Copy link",
+    "link_copied": "Link copied",
+    "block": "Block",
+    "unblock": "Unblock",
+    "block_confirm": "Block this user? They won't be able to message you or add you to groups.",
+    "blocked_by_them": "This user has blocked you"
   },
   "datetime": {
     "today": "Today",
@@ -334,7 +565,10 @@
     "copy": "Copy",
     "edit": "Edit",
     "delete": "Delete",
-    "unvote": "Unvote"
+    "unvote": "Unvote",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "save_to_saved": "Save to Saved"
   },
   "gif_picker": {
     "title": "GIF Picker",
@@ -350,12 +584,7 @@
   "attachment_item": {
     "load_error": "File loading error",
     "retry": "Retry",
-    "open_video": "Open video",
-    "download_audio": "Download audio",
-    "download_document": "Download document",
-    "bytes": "B",
-    "kb": "KB",
-    "mb": "MB"
+    "download_audio": "Download audio"
   },
   "presence": {
     "online": "Online",
@@ -366,7 +595,15 @@
     "are_typing": "are typing...",
     "one_user_typing": "Someone is typing...",
     "two_users_typing": "Two people are typing...",
-    "many_users_typing": "{count} people are typing..."
+    "many_users_typing": "{count} people are typing...",
+    "user_is_typing": "{name} is typing...",
+    "users_are_typing": "{name} are typing...",
+    "many_users_named_typing": "{names} and {count, plural, one {# other} other {# others}} are typing..."
+  },
+  "chat_unavailable": {
+    "title": "Chat unavailable",
+    "hint": "You no longer have access to this chat. It may have been deleted or you may have left or been removed.",
+    "back": "Back to chats"
   },
   "chat_info": {
     "user_info": "User Info",
@@ -376,25 +613,21 @@
     "offline": "Offline",
     "about": "About",
     "description": "Description",
-    "members": "members",
+    "members": "{count, plural, one {# member} other {# members}}",
     "members_title": "Members",
     "add_member": "Add Member",
     "manage_members": "Manage Members",
-    "subscribers": "subscribers",
+    "subscribers": "{count, plural, one {# subscriber} other {# subscribers}}",
     "leave_chat_confirm": "Are you sure you want to leave this chat?",
     "leave_chat_error": "Failed to leave chat",
     "leave_group": "Leave Group",
     "leave_channel": "Leave Channel",
-    "avatar": "Avatar",
-    "basic_info": "Basic Information",
-    "group_details": "Group Details",
-    "channel_details": "Channel Details",
-    "actions": "Actions"
+    "invite_link": "Invite link",
+    "online_lower": "online"
   },
   "create_chat": {
     "create_chat": "Create Chat",
     "creating": "Creating...",
-    "chat_type": "Chat Type",
     "type_dm": "Direct Message",
     "type_group": "Group",
     "type_channel": "Channel",
@@ -405,11 +638,9 @@
     "public": "Public",
     "add_member": "Add Members",
     "search_user_placeholder": "Search for users...",
-    "search_error": "Search error",
-    "specify_one_user": "Please specify exactly one user for direct messages",
     "enter_chat_name": "Please enter a chat name",
-    "chat_settings": "Chat Settings",
-    "member_selection": "Member Selection"
+    "member_selection": "Member Selection",
+    "create_error": "Failed to create chat"
   },
   "edit_chat": {
     "edit_group": "Edit Group",
@@ -430,9 +661,7 @@
     "delete": "Delete",
     "group": "Group",
     "channel": "Channel",
-    "avatar": "Avatar",
-    "chat_information": "Chat Information",
-    "actions": "Actions"
+    "chat_information": "Chat Information"
   },
   "manage_members": {
     "manage_members": "Manage Members",
@@ -443,26 +672,72 @@
     "no_members": "No members yet",
     "no_users_found": "No users found",
     "add_members_error": "Failed to add members",
-    "remove_member_error": "Failed to remove member",
     "edit_permissions": "Edit permissions",
     "remove_member": "Remove member",
-    "update_permissions_error": "Failed to update permissions",
-    "can_send_messages": "Send messages",
-    "can_manage_messages": "Manage messages",
-    "can_manage_members": "Manage members",
-    "can_manage_chat": "Manage chat"
+    "ban_member": "Ban member",
+    "banned_members": "Banned members",
+    "unban_member": "Unban"
   },
   "edit_permissions": {
     "title": "Edit Member Permissions",
     "update_error": "Failed to update permissions",
     "can_send_messages": "Send messages",
     "can_send_messages_desc": "Allow sending messages to the chat",
-    "can_manage_messages": "Manage messages",
-    "can_manage_messages_desc": "Allow editing and deleting messages",
-    "can_manage_members": "Manage members",
-    "can_manage_members_desc": "Allow adding and removing members",
-    "can_manage_chat": "Manage chat",
-    "can_manage_chat_desc": "Allow changing chat settings"
+    "hide_details": "Hide details",
+    "role": "Role",
+    "role_admin": "Admin",
+    "role_member": "Member",
+    "show_details": "Show details",
+    "group_messages": "Messages",
+    "group_moderation": "Moderation",
+    "group_members": "Members",
+    "group_chat": "Chat",
+    "perm_send_text": "Text messages",
+    "perm_send_text_desc": "Send text messages",
+    "perm_send_photo": "Photos",
+    "perm_send_photo_desc": "Send photos",
+    "perm_send_video": "Videos",
+    "perm_send_video_desc": "Send videos",
+    "perm_send_audio": "Audio",
+    "perm_send_audio_desc": "Send audio and voice messages",
+    "perm_send_documents": "Files",
+    "perm_send_documents_desc": "Send documents",
+    "perm_send_stickers": "Stickers",
+    "perm_send_stickers_desc": "Send stickers",
+    "perm_send_gifs": "GIFs",
+    "perm_send_gifs_desc": "Send GIFs",
+    "perm_send_polls": "Polls",
+    "perm_send_polls_desc": "Create and send polls",
+    "perm_send_geo": "Locations",
+    "perm_send_geo_desc": "Send locations",
+    "perm_send_contacts": "Contacts",
+    "perm_send_contacts_desc": "Send contacts",
+    "perm_embed_links": "Embed links",
+    "perm_embed_links_desc": "Show link previews",
+    "perm_forward": "Forward messages",
+    "perm_forward_desc": "Forward messages to other chats",
+    "perm_add_reactions": "Add reactions",
+    "perm_add_reactions_desc": "React to messages",
+    "perm_pin": "Pin messages",
+    "perm_pin_desc": "Pin and unpin messages",
+    "perm_delete": "Delete messages",
+    "perm_delete_desc": "Delete messages",
+    "perm_close_polls": "Close polls",
+    "perm_close_polls_desc": "Close polls",
+    "perm_add_members": "Add members",
+    "perm_add_members_desc": "Add members to the chat",
+    "perm_remove_members": "Remove members",
+    "perm_remove_members_desc": "Remove members from the chat",
+    "perm_ban": "Ban members",
+    "perm_ban_desc": "Ban members from the chat",
+    "perm_manage_permissions": "Manage permissions",
+    "perm_manage_permissions_desc": "Change member permissions",
+    "perm_change_info": "Change chat info",
+    "perm_change_info_desc": "Edit chat name and description",
+    "perm_change_avatar": "Change chat avatar",
+    "perm_change_avatar_desc": "Change the chat avatar",
+    "perm_manage_invites": "Manage invites",
+    "perm_manage_invites_desc": "Create and manage invite links"
   },
   "poll": {
     "create_poll": "Create Poll",
@@ -478,20 +753,305 @@
     "quiz": "Quiz",
     "explanation": "Explanation",
     "explanation_placeholder": "Explain the correct answer (optional)...",
-    "close_period": "Close voting after (minutes)",
-    "close_period_placeholder": "Enter minutes",
-    "close_period_help": "Leave empty to keep voting open indefinitely",
     "mark_as_correct": "Mark as correct answer",
     "create": "Create Poll",
     "votes": "votes",
     "results": "Results",
     "vote": "Vote",
-    "closed": "Closed",
-    "public": "Public",
     "basic_settings": "Basic Settings",
     "poll_settings": "Poll Settings",
     "quiz_settings": "Quiz Settings",
-    "allow_revote": "Allow revoting",
-    "unvote": "Unvote"
+    "allow_revote": "Allow revoting"
+  },
+  "invites": {
+    "already_member": "You're already a member of this chat",
+    "chip_join": "Join",
+    "code_placeholder": "Invite code",
+    "continue": "Continue",
+    "copied": "Copied",
+    "copy_link": "Copy link",
+    "create_another": "Create another",
+    "create_link": "Create invite link",
+    "creating": "Creating…",
+    "edit_code": "Edit code",
+    "error_create_failed": "Failed to create invite",
+    "error_join_failed": "Failed to join chat",
+    "error_no_code": "Invite code is missing",
+    "join_button": "Join",
+    "join_hint": "Enter the invite code to join",
+    "join_title": "Join by invite",
+    "joining": "Joining…",
+    "link_hint": "Share this link to invite people",
+    "link_note": "Anyone with the link can join",
+    "link_title": "Invite link",
+    "members_count": "{count, plural, one {# member} other {# members}}",
+    "open_chat": "Open chat",
+    "subscribers_count": "{count, plural, one {# subscriber} other {# subscribers}}",
+    "untitled_chat": "Untitled chat"
+  },
+  "media": {
+    "audio": "Audio",
+    "document": "Document",
+    "gif": "GIF",
+    "location": "Location",
+    "more_items": "{count} more",
+    "photo": "Photo",
+    "spoiler": "Spoiler",
+    "sticker": "Sticker",
+    "unknown": "Unknown",
+    "video": "Video",
+    "voice": "Voice message"
+  },
+  "media_viewer": {
+    "album": "Album",
+    "browser_not_support_video": "Your browser does not support video",
+    "exit_fullscreen": "Exit fullscreen",
+    "fullscreen": "Fullscreen",
+    "item": "Item",
+    "media_viewer": "Media viewer",
+    "mute": "Mute",
+    "next": "Next",
+    "pause": "Pause",
+    "play": "Play",
+    "previous": "Previous",
+    "unmute": "Unmute",
+    "video_progress": "Video progress",
+    "volume": "Volume"
+  },
+  "pending_attachments": {
+    "title": "Attachments"
+  },
+  "pinned_message": {
+    "jump": "Jump to message",
+    "media": "Media",
+    "title": "Pinned message",
+    "unpin": "Unpin"
+  },
+  "errors": {
+    "theme": {
+      "invalid_json": "File is not valid JSON",
+      "not_palette": "File does not look like a palette: expected CSS variables like --color-bg",
+      "unsafe_value": "Value \"{name}\" was discarded: not a safe CSS string",
+      "no_variables": "The file contains no usable CSS variables",
+      "pinned_computed": "The file sets computed colors directly ({tokens}): sliders will stop changing them until the colors are removed",
+      "unknown_variables": "{count, plural, one {# variable is} other {# variables are}} not part of Pigeon styling - applied, but they may not change anything",
+      "not_object": "Theme file must be a JSON object",
+      "no_theme_fields": "The file has no theme fields. Expected fields (accent, bg, tokens) or CSS variables like --color-bg",
+      "legacy_color_model": "File was written in the old color model (HSL) - colors will be converted",
+      "newer_version": "File was written by a newer app version ({version}); unknown fields will be ignored",
+      "no_version": "File has no version field - it will be treated as the current one",
+      "mode_ignored": "The \"mode\" field is no longer used - the appearance variant is chosen separately",
+      "field_not_object": "Field \"{field}\" must be an object - skipped",
+      "field_no_numbers": "Field \"{field}\" contains no numbers - skipped",
+      "bubbles_unknown": "Field \"bubbles\" has no known values - skipped",
+      "tokens_rejected": "{count, plural, one {# field in \"tokens\" was} other {# fields in \"tokens\" were}} discarded as unknown or invalid",
+      "overrides_reset": "Previously pinned palette colors were reset",
+      "no_tokens": "No palette tokens set - theme values are used"
+    },
+    "network": {
+      "unavailable": "Network unavailable"
+    },
+    "request": {
+      "failed": "Request failed",
+      "http_error": "Request failed",
+      "invalid_response": "Invalid response from server"
+    },
+    "upload": {
+      "failed": "Upload failed",
+      "file_too_large": "File is too large",
+      "avatar_too_large": "Avatar is too large",
+      "content_mismatch": "File content does not match its extension",
+      "content_not_allowed": "File content is not allowed",
+      "content_unrecognised": "File content could not be recognised",
+      "empty": "File is empty",
+      "images_only": "Only images are allowed",
+      "invalid_filename": "Invalid filename",
+      "invalid_path": "Invalid file path",
+      "invalid_type": "Invalid file type",
+      "invalid_upload": "Invalid upload",
+      "invalid_url": "Invalid file URL",
+      "missing_filename": "Filename is missing",
+      "no_extension": "File has no extension",
+      "no_file": "No file provided",
+      "not_found_or_expired": "File not found or expired",
+      "read_failed": "Failed to read file",
+      "save_failed": "Failed to save file",
+      "unsupported_type": "Unsupported file type"
+    },
+    "auth": {
+      "required": "Authentication required",
+      "account_disabled": "Account is disabled",
+      "bots_not_allowed": "Bots cannot perform this action",
+      "invalid_auth_format": "Invalid authorization format",
+      "invalid_credentials": "Invalid username or password",
+      "invalid_email": "Please enter a valid email",
+      "invalid_refresh_token": "Invalid refresh token",
+      "invalid_reset_code": "Invalid password reset code",
+      "invalid_token": "Invalid or expired token",
+      "invalid_username": "Invalid username",
+      "invalid_verification_code": "Invalid verification code",
+      "login_required": "Login required",
+      "missing_auth_header": "Missing authorization header",
+      "password_reset_unavailable": "Password reset is unavailable",
+      "password_too_short": "Password must be at least 6 characters",
+      "refresh_token_expired": "Refresh token expired",
+      "refresh_token_reused": "Refresh token reuse detected",
+      "reset_code_expired": "Reset code has expired",
+      "reset_code_used": "Reset code has already been used",
+      "user_not_found": "User not found",
+      "username_taken": "Username is already taken",
+      "verification_code_expired": "Verification code has expired",
+      "verification_email_sent": "Verification email sent",
+      "verify_email_first": "Please verify your email address first"
+    },
+    "bot": {
+      "not_a_bot": "This user is not a bot",
+      "not_allowed": "Bots are not allowed to perform this action",
+      "not_found": "Bot not found",
+      "not_owner": "Only the bot owner can do this"
+    },
+    "chat": {
+      "already_member": "User is already a member",
+      "ban_duration_invalid": "Invalid ban duration",
+      "cannot_ban_self": "You cannot ban yourself",
+      "cannot_change_own_perms": "You cannot change your own permissions",
+      "cannot_grant_perms": "Cannot grant permissions you do not have",
+      "description_too_long": "Description is too long",
+      "dm_requires_one_member": "A direct chat requires exactly one other member",
+      "insufficient_permissions": "Insufficient permissions",
+      "member_not_found": "Member not found",
+      "name_required": "Chat name is required",
+      "name_too_long": "Chat name is too long",
+      "not_a_member": "Not a member of this chat",
+      "not_a_member_private": "Not a member of this private chat",
+      "not_found": "Chat not found",
+      "not_member": "Not a member",
+      "not_public": "This chat is not public",
+      "only_owner_admin_perms": "Only the owner can change admin permissions",
+      "only_owner_ban_admin": "Only the owner can ban admins",
+      "only_owner_delete": "Only the owner can delete the chat",
+      "only_owner_member_roles": "Only the owner can change member roles",
+      "only_owner_remove_admin": "Only the owner can remove admins",
+      "owner_cannot_be_banned": "The owner cannot be banned",
+      "owner_cannot_be_removed": "The owner cannot be removed",
+      "owner_perms_immutable": "Owner permissions cannot be changed",
+      "owner_role_immutable": "Owner role cannot be changed",
+      "ownership_via_permissions": "Ownership can only be transferred via permissions",
+      "user_banned": "User is banned",
+      "user_not_banned": "User is not banned",
+      "you_are_banned": "You are banned from this chat"
+    },
+    "gif": {
+      "host_not_allowed": "This GIF host is not allowed",
+      "host_resolve_failed": "Could not resolve GIF host",
+      "https_required": "GIF URL must use HTTPS",
+      "invalid_url": "Invalid GIF URL",
+      "private_address": "Private addresses are not allowed",
+      "too_large": "GIF is too large"
+    },
+    "invite": {
+      "expired": "Invite link has expired",
+      "inactive": "Invite link is inactive",
+      "max_uses_reached": "Invite link has reached its usage limit",
+      "not_found": "Invite link not found"
+    },
+    "link_preview": {
+      "content_too_large": "Preview content is too large",
+      "host_blocked": "This host is blocked",
+      "host_resolve_failed": "Could not resolve host",
+      "http_error": "The linked site returned an error",
+      "invalid_redirect": "Invalid redirect",
+      "invalid_url": "Invalid URL",
+      "not_html": "Linked page is not HTML",
+      "not_image": "Linked image could not be loaded",
+      "private_address_blocked": "Private addresses are blocked",
+      "read_failed": "Failed to read response",
+      "redirect_no_location": "Redirect is missing a location",
+      "timeout": "Request timed out",
+      "too_many_redirects": "Too many redirects",
+      "unreachable": "Site is unreachable",
+      "unsupported_scheme": "Unsupported URL scheme",
+      "url_credentials": "URL must not contain credentials",
+      "url_no_host": "URL has no host",
+      "url_no_port": "Invalid port in URL",
+      "url_required": "URL is required",
+      "url_too_long": "URL is too long"
+    },
+    "media": {
+      "invalid_combination": "Invalid media combination",
+      "not_found": "Media not found"
+    },
+    "message": {
+      "empty": "Message cannot be empty",
+      "no_permission_pin": "You do not have permission to pin messages",
+      "no_permission_send": "You do not have permission to send messages",
+      "no_permission_unpin": "You do not have permission to unpin messages",
+      "no_permission_upload": "You do not have permission to upload this type of file",
+      "no_pinned": "No pinned messages",
+      "not_found": "Message not found",
+      "not_found_in_chat": "Message not found in this chat",
+      "not_in_chat": "Message does not belong to this chat",
+      "not_pinned": "Message is not pinned",
+      "reply_not_found": "Reply target not found",
+      "too_long": "Message is too long"
+    },
+    "news": {
+      "not_found": "News not found"
+    },
+    "poll": {
+      "already_voted": "You have already voted",
+      "close_must_be_true": "close must be true",
+      "closed": "Poll is closed",
+      "correct_index_range": "Correct answer index out of range",
+      "data_too_large": "Poll data is too large",
+      "invalid_option_index": "Invalid option index",
+      "must_attach_message": "Poll must be attached to a message",
+      "no_permission_close": "You do not have permission to close polls",
+      "no_permission_create": "You do not have permission to create polls",
+      "not_found": "Poll not found",
+      "option_required": "Option text is required",
+      "option_too_long": "Option text is too long",
+      "question_empty": "Poll question cannot be empty",
+      "question_too_long": "Poll question is too long",
+      "quiz_no_correct": "Quiz polls must have a correct answer",
+      "too_few_options": "Poll needs at least two options",
+      "too_many_options": "Poll has too many options"
+    },
+    "privacy": {
+      "cannot_block_self": "You cannot block yourself",
+      "cannot_self_exception": "You cannot add yourself as an exception",
+      "invalid_action": "Unknown privacy action",
+      "invalid_decision": "Invalid privacy decision",
+      "invalid_mode": "Unknown privacy mode"
+    },
+    "search": {
+      "query_too_short": "Search query is too short"
+    },
+    "server": {
+      "database_connection": "Database connection error",
+      "database_error": "Database error",
+      "internal": "Internal server error"
+    },
+    "user": {
+      "bio_too_long": "Bio is too long",
+      "cannot_message": "You cannot message this user",
+      "does_not_accept_messages": "This user does not accept messages",
+      "does_not_allow_groups": "This user does not allow group chats",
+      "name_too_long": "Name is too long",
+      "not_found": "User not found",
+      "unknown_role": "Unknown role",
+      "username_taken": "Username is already taken"
+    },
+    "ws": {
+      "already_authenticated": "Already authenticated",
+      "auth_failed": "Authentication failed",
+      "auth_timeout": "Authentication timed out",
+      "invalid_message": "Invalid message",
+      "not_authenticated": "Not authenticated",
+      "rate_limited": "Rate limit exceeded"
+    }
+  },
+  "chat": {
+    "saved": "Saved Messages"
   }
 }

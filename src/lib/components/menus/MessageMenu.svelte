@@ -1,8 +1,9 @@
 <script lang="ts">
-    import { createEventDispatcher, onMount, tick } from 'svelte';
-    import { Reply, Copy, Pencil, Trash2, RotateCcw, Plus } from 'lucide-svelte';
+    import { createEventDispatcher, onMount } from 'svelte';
+    import { Reply, Copy, Pencil, Trash2, RotateCcw, Plus, Pin, PinOff, BookmarkPlus } from 'lucide-svelte';
     import { _ } from 'svelte-i18n';
     import EmojiPicker from '$lib/components/media/EmojiPicker.svelte';
+    import Popover from '$lib/components/overlays/Popover.svelte';
 
     // Props
     export let x: number = 0;
@@ -11,6 +12,10 @@
     export let canReply: boolean = false;
     export let canEdit: boolean = false;
     export let canDelete: boolean = false;
+    export let canPin: boolean = false;
+    export let canSave: boolean = false;
+    export let canReact: boolean = true;
+    export let isPinned: boolean = false;
     export let messageId: number | null = null;
     export let currentUserId: number | null = null;
     export let existingReactions: any[] = [];
@@ -25,39 +30,20 @@
 
     // State
     let menuEl: HTMLDivElement | null = null;
-    let adjustedX = x;
-    let adjustedY = y;
     let showEmojiPicker = false;
     let moreEmojiBtn: HTMLButtonElement | null = null;
 
-    // Utility functions
-    function adjustPosition() {
-        if (!menuEl) return;
-
-        const width = menuEl.offsetWidth;
-        const height = menuEl.offsetHeight;
-
-        let left = x;
-        let top = y;
-
-        if (top + height > window.innerHeight) {
-            top = y - height;
-        }
-        if (top < 0) top = 0;
-
-        if (left + width > window.innerWidth) {
-            left = x - width;
-        }
-        if (left < 0) left = 0;
-
-        adjustedX = left;
-        adjustedY = top;
+    function isInsideMenuOrPicker(target: EventTarget | null): boolean {
+        if (!(target instanceof Node)) return false;
+        if (menuEl?.contains(target)) return true;
+        const el = target instanceof Element ? target : target.parentElement;
+        return Boolean(el?.closest('[data-emoji-picker]'));
     }
 
     // Event handlers
     function handleOutsideClick(e: MouseEvent) {
         if (!menuEl || !isOpen) return;
-        if (!menuEl.contains(e.target as Node)) {
+        if (!isInsideMenuOrPicker(e.target)) {
             e.stopPropagation();
             dispatch('close');
         }
@@ -65,9 +51,9 @@
 
     function handleContextMenu(e: MouseEvent) {
         if (!menuEl || !isOpen) return;
-        
+
         const target = e.target as Node;
-        if (!menuEl.contains(target)) {
+        if (!isInsideMenuOrPicker(target)) {
             const messageElement = (target as Element).closest('[data-message-id]');
             if (!messageElement || messageElement.getAttribute('data-message-id') !== messageId?.toString()) {
                 e.preventDefault();
@@ -79,9 +65,9 @@
 
     function handleTouchStart(e: TouchEvent) {
         if (!menuEl || !isOpen) return;
-        
+
         const target = e.target as Node;
-        if (!menuEl.contains(target)) {
+        if (!isInsideMenuOrPicker(target)) {
             const messageElement = (target as Element).closest('[data-message-id]');
             if (!messageElement || messageElement.getAttribute('data-message-id') !== messageId?.toString()) {
                 e.stopPropagation();
@@ -97,7 +83,7 @@
         }
     }
 
-    function onAction(type: 'reply' | 'edit' | 'copy' | 'delete' | 'unvote') {
+    function onAction(type: 'reply' | 'edit' | 'copy' | 'delete' | 'unvote' | 'pin' | 'unpin' | 'save') {
         dispatch(type);
         dispatch('close');
     }
@@ -130,32 +116,26 @@
             document.addEventListener('contextmenu', handleContextMenu);
             document.addEventListener('touchstart', handleTouchStart);
         }, 100);
-        
-        window.addEventListener('resize', adjustPosition); 
-        
+
         return () => {
             document.removeEventListener('click', handleOutsideClick);
             document.removeEventListener('contextmenu', handleContextMenu);
             document.removeEventListener('touchstart', handleTouchStart);
-            window.removeEventListener('resize', adjustPosition);
         };
     });
-
-    // Reactive statements
-    $: if (isOpen && menuEl) {
-        tick().then(adjustPosition);
-    }
 </script>
 
 {#if isOpen}
-<div class="menu" bind:this={menuEl} style={`left: ${adjustedX}px; top: ${adjustedY}px`}>
+<Popover open={isOpen} anchorPoint={{ x, y }} placement="bottom" closeOnOutside={false}>
+<div class="menu" bind:this={menuEl}>
+    {#if canReact}
     <div class="reactions-section">
         <div class="reactions-title">{$_('message_menu.reactions')}</div>
         <div class="reactions-grid">
             {#each quickReactions as emoji}
                 {@const hasReaction = existingReactions.some(r => r.emoji === emoji && r.user_id === currentUserId)}
-                <button 
-                    class="reaction-btn" 
+                <button
+                    class="reaction-btn"
                     class:has-reaction={hasReaction}
                     on:click={() => onReaction(emoji)}
                     title={hasReaction ? $_('message_menu.remove_reaction') : $_('message_menu.add_reaction')}
@@ -163,7 +143,7 @@
                     <span class="reaction-emoji">{emoji}</span>
                 </button>
             {/each}
-            <!--TODO: <button
+            <button
                 bind:this={moreEmojiBtn}
                 class="reaction-btn more"
                 on:click={openFullEmojiPicker}
@@ -171,18 +151,12 @@
                 type="button"
             >
                 <Plus size={16} />
-            </button>-->
+            </button>
         </div>
         <div class="divider"></div>
     </div>
+    {/if}
 
-    <EmojiPicker
-        isOpen={showEmojiPicker}
-        triggerButton={moreEmojiBtn}
-        on:select={handleEmojiSelect}
-        on:close={() => (showEmojiPicker = false)}
-    />
-    
     {#if canReply}
     <button class="item" on:click={() => onAction('reply')}>
         <Reply size={16} class="icon" />
@@ -193,6 +167,23 @@
         <Copy size={16} class="icon" />
         <span>{$_('message_menu.copy')}</span>
     </button>
+    {#if canSave}
+    <button class="item" on:click={() => onAction('save')}>
+        <BookmarkPlus size={16} class="icon" />
+        <span>{$_('message_menu.save_to_saved')}</span>
+    </button>
+    {/if}
+    {#if canPin && isPinned}
+    <button class="item" on:click={() => onAction('unpin')}>
+        <PinOff size={16} class="icon" />
+        <span>{$_('message_menu.unpin')}</span>
+    </button>
+    {:else if canPin}
+    <button class="item" on:click={() => onAction('pin')}>
+        <Pin size={16} class="icon" />
+        <span>{$_('message_menu.pin')}</span>
+    </button>
+    {/if}
     {#if allowRevote && hasVoted}
     <button class="item" on:click={() => onAction('unvote')}>
         <RotateCcw size={16} class="icon" />
@@ -215,18 +206,25 @@
         {/if}
     {/if}
 </div>
+</Popover>
+{/if}
+
+{#if isOpen}
+<EmojiPicker
+    open={showEmojiPicker}
+    triggerButton={moreEmojiBtn}
+    on:select={handleEmojiSelect}
+    on:close={() => (showEmojiPicker = false)}
+/>
 {/if}
 
 <style>
     .menu {
-        position: fixed;
-        z-index: 9999;
         background: var(--color-bg-elevated);
         border: none;
         border-radius: var(--radius-sm, 6px);
         backdrop-filter: blur(12px);
         overflow: hidden;
-        animation: fadeInScale 240ms cubic-bezier(0.16, 1, 0.3, 1);
         min-width: 200px;
         padding: 4px;
     }
@@ -251,6 +249,19 @@
         padding: 4px 12px;
     }
 
+    .reaction-btn.more {
+        background: var(--surface-glass);
+        color: var(--color-text);
+        border: none;
+        opacity: 0.85;
+    }
+
+    .reaction-btn.more:hover {
+        opacity: 1;
+        background: var(--color-accent-soft);
+        color: var(--color-accent);
+    }
+
     .reaction-btn {
         display: flex;
         align-items: center;
@@ -261,14 +272,14 @@
         border: none;
         border-radius: 6px;
         cursor: pointer;
-        transition: var(--transition);
+        transition: background-color var(--transition-fast), color var(--transition-fast),
+            opacity var(--transition-fast);
         font-size: 18px;
         padding: 0;
     }
 
     .reaction-btn:hover {
         background: var(--surface-glass);
-        transform: scale(1.1);
     }
 
     .reaction-btn.has-reaction {
@@ -279,7 +290,6 @@
     .reaction-btn.has-reaction:hover {
         background: var(--color-accent);
         opacity: 0.8;
-        transform: scale(1.05);
     }
 
     .reaction-emoji {
@@ -299,7 +309,8 @@
         padding: 8px 12px;
         border-radius: var(--radius-sm, 6px);
         cursor: pointer;
-        transition: var(--transition);
+        transition: background-color var(--transition-fast), color var(--transition-fast),
+            transform var(--transition-fast), filter var(--transition-fast);
         font-size: 14px;
         line-height: 1.4;
         font-weight: 450;
@@ -329,14 +340,5 @@
         background: var(--color-border);
         margin: 4px 0;
         border: none;
-    }
-
-    @keyframes fadeInScale {
-        from { 
-            opacity: 0; 
-        }
-        to { 
-            opacity: 1; 
-        }
     }
 </style>

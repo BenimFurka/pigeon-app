@@ -1,15 +1,16 @@
 <script lang="ts">
-    import type { MessageMedia, PhotoMedia, VideoMedia, DocumentMedia, AudioMedia, VoiceMedia, PollMedia, GeoMedia, ContactMedia, StickerMedia, GifMedia, Message } from '$lib/types/models';
+    import type { MessageMedia, Message } from '$lib/types/models';
     import { createEventDispatcher, onMount } from 'svelte';
     import { _ } from 'svelte-i18n';
-    import { Download, Play, MapPin, User, FileText, Volume2, MessageSquare, CheckCircle, XCircle, BarChart3, Loader, CircleAlert, Music } from 'lucide-svelte';
-    import { formatFileSize, formatDuration, isVisualMedia, getMediaFileUrl, getMediaThumbnailUrl, getMediaFileName, getMediaMimeType } from '$lib/utils/media';
-    import MediaViewer from '$lib/components/forms/modals/MediaViewer.svelte';
-    import { getServerUrl } from '$lib/config';
+    import { Download, Play, Pause, MapPin, User, FileText, Volume2, Loader, CircleAlert } from 'lucide-svelte';
+    import { formatFileSize, formatDuration, isVisualMedia, getMediaFileUrl, getMediaThumbnailUrl, getMediaFileName } from '$lib/utils/media';
+    import { resolveMediaUrl, toAbsoluteMediaUrl } from '$lib/media-cache';
     import Poll from '$lib/components/shared/Poll.svelte';
     import { polls } from '$lib/stores/polls';
     import { audioPlayer } from '$lib/stores/audioPlayer';
+    import { apiErrorText } from '$lib/errors';
 
+    // Props
     export let media: MessageMedia;
     export let isInAlbum: boolean = false;
     export let compact: boolean = false;
@@ -24,14 +25,14 @@
     let loadState: 'idle' | 'loading' | 'loaded' | 'error' = 'idle';
     let progress = 0;
     let error: string | null = null;
-    let showMediaViewer = false;
     let blobUrl: string | null = null;
-    let element: HTMLElement;
+    let thumbnailBlobUrl: string | null = null;
 
     // Computed values
-    $: mediaUrl = getUrl(getMediaFileUrl(media));
+    $: mediaUrl = toAbsoluteMediaUrl(getMediaFileUrl(media));
     $: displayUrl = blobUrl || mediaUrl;
-    $: thumbnailUrl = getMediaThumbnailUrl(media) ? getUrl(getMediaThumbnailUrl(media)) : null;
+    $: thumbnailPath = getMediaThumbnailUrl(media);
+    $: thumbnailUrl = thumbnailBlobUrl || (thumbnailPath ? toAbsoluteMediaUrl(thumbnailPath) : null);
     $: isMediaFile = isVisualMedia(media.type);
     $: containerWidth = (isInAlbum && width === null) ? '100%' : (typeof width === 'number' ? `${width}px` : (width || 'auto'));
     $: containerHeight = (isInAlbum && height === null)
@@ -42,46 +43,31 @@
         id: message?.id || 0,
         chat_id: message?.chat_id || 0,
         message_id: message?.id || 0,
-        question: (media as PollMedia).question,
-        allows_multiple: (media as PollMedia).allows_multiple,
-        anonymous: (media as PollMedia).anonymous,
-        is_quiz: (media as PollMedia).is_quiz,
-        explanation: (media as PollMedia).explanation || null,
-        is_closed: polls.get(message?.id || 0)?.poll.is_closed || false,
+        question: (media).question,
+        allows_multiple: (media).allows_multiple,
+        anonymous: (media).anonymous,
+        is_quiz: (media).is_quiz,
+        allow_revote: (media).allow_revote,
+        explanation: (media).explanation || null,
+        is_closed: polls.get(message?.id || 0)?.poll.is_closed ?? Boolean((media).is_closed),
         created_at: message?.created_at || new Date().toISOString()
     } : null;
 
-    $: stablePollOptions = media.type === 'Poll' ? (media as PollMedia).options : [];
-    $: stablePollHasVoted = media.type === 'Poll' ? (media as PollMedia).has_voted || false : false;
-    $: stablePollUserVotedOptions = media.type === 'Poll' ? (media as PollMedia).user_voted_options || [] : [];
-
-    function getMediaIcon(media: MessageMedia) {
-        switch (media.type) {
-            case 'Photo': return Download;
-            case 'Video': return Play;
-            case 'Document': return FileText;
-            case 'Audio': return Volume2;
-            case 'Voice': return Volume2;
-            case 'Poll': return BarChart3;
-            case 'Geo': return MapPin;
-            case 'Contact': return User;
-            case 'Sticker': return MessageSquare;
-            case 'Gif': return Play;
-            default: return FileText;
-        }
-    }
+    $: stablePollOptions = media.type === 'Poll' ? (media).options : [];
+    $: stablePollHasVoted = media.type === 'Poll' ? (media).has_voted || false : false;
+    $: stablePollUserVotedOptions = media.type === 'Poll' ? (media).user_voted_options || [] : [];
 
     function getMediaTitle(media: MessageMedia): string {
         switch (media.type) {
             case 'Photo': return $_('media.photo');
             case 'Video': return $_('media.video');
-            case 'Document': return (media as DocumentMedia).file_name || $_('media.document');
-            case 'Audio': return (media as AudioMedia).file_name || $_('media.audio');
+            case 'Document': return (media).file_name || $_('media.document');
+            case 'Audio': return (media).file_name || $_('media.audio');
             case 'Voice': return $_('media.voice');
-            case 'Poll': return (media as PollMedia).question;
-            case 'Geo': return (media as GeoMedia).title || $_('media.location');
-            case 'Contact': return `${(media as ContactMedia).first_name} ${(media as ContactMedia).last_name || ''}`.trim();
-            case 'Sticker': return (media as StickerMedia).emoji || $_('media.sticker');
+            case 'Poll': return (media).question;
+            case 'Geo': return (media).title || $_('media.location');
+            case 'Contact': return `${(media).first_name} ${(media).last_name || ''}`.trim();
+            case 'Sticker': return (media).emoji || $_('media.sticker');
             case 'Gif': return $_('media.gif');
             default: return $_('media.unknown');
         }
@@ -89,38 +75,46 @@
 
     function getMediaSubtitle(media: MessageMedia): string {
         switch (media.type) {
-            case 'Photo':
-                const photo = media as PhotoMedia;
+            case 'Photo': {
+                const photo = media;
                 return `${photo.width} × ${photo.height} • ${formatFileSize(photo.file_size)}`;
-            case 'Video':
-                const video = media as VideoMedia;
+            }
+            case 'Video': {
+                const video = media;
                 const duration = video.duration ? formatDuration(video.duration) : '';
                 return `${video.width} × ${video.height} • ${duration} • ${formatFileSize(video.file_size)}`;
+            }
             case 'Document':
-                return formatFileSize((media as DocumentMedia).file_size);
-            case 'Audio':
-                const audio = media as AudioMedia;
+                return formatFileSize((media).file_size);
+            case 'Audio': {
+                const audio = media;
                 const audioDuration = audio.duration ? formatDuration(audio.duration) : '';
                 return `${audioDuration} • ${formatFileSize(audio.file_size)}`;
-            case 'Voice':
-                const voice = media as VoiceMedia;
+            }
+            case 'Voice': {
+                const voice = media;
                 const voiceDuration = voice.duration ? formatDuration(voice.duration) : '';
                 return `${voiceDuration} • ${formatFileSize(voice.file_size)}`;
-            case 'Poll':
-                const poll = media as PollMedia;
+            }
+            case 'Poll': {
+                const poll = media;
                 const optionsCount = poll.options.length;
                 const totalVotes = poll.options.reduce((sum, opt) => sum + (opt.votes_count || 0), 0);
                 return `${optionsCount} ${$_('poll.options')} • ${totalVotes} ${$_('poll.votes')}`;
-            case 'Geo':
-                const geo = media as GeoMedia;
+            }
+            case 'Geo': {
+                const geo = media;
                 return `${geo.latitude.toFixed(6)}, ${geo.longitude.toFixed(6)}`;
-            case 'Sticker':
-                const sticker = media as StickerMedia;
+            }
+            case 'Sticker': {
+                const sticker = media;
                 return `${sticker.width} × ${sticker.height}`;
-            case 'Gif':
-                const gif = media as GifMedia;
+            }
+            case 'Gif': {
+                const gif = media;
                 const gifDuration = gif.duration ? formatDuration(gif.duration) : '';
                 return `${gif.width} × ${gif.height} • ${gifDuration} • ${formatFileSize(gif.file_size)}`;
+            }
             default:
                 return '';
         }
@@ -137,15 +131,10 @@
         }
 
         if (isMediaFile && (media.type === 'Photo' || media.type === 'Video' || media.type === 'Gif' || media.type === 'Sticker')) {
-            showMediaViewer = true;
             dispatch('view', { media });
         } else if (media.type === 'Document' || media.type === 'Audio' || media.type === 'Voice') {
             handleDownload();
         }
-    }
-
-    function handleMediaViewerClose() {
-        showMediaViewer = false;
     }
 
     function handleDownload(event?: Event) {
@@ -158,7 +147,7 @@
         if (!fileUrl) return;
         
         const link = document.createElement('a');
-        link.href = getUrl(fileUrl);
+        link.href = blobUrl || toAbsoluteMediaUrl(fileUrl);
         link.download = getMediaFileName(media);
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
@@ -176,53 +165,17 @@
         progress = 0;
         
         try {
+            if (thumbnailPath && !thumbnailBlobUrl) {
+                try {
+                    thumbnailBlobUrl = await resolveMediaUrl(thumbnailPath);
+                } catch {
+                }
+            }
+
             if (isMediaFile) {
-                const response = await fetch(mediaUrl);
-                const contentLength = response.headers.get('content-length');
-                const total = contentLength ? parseInt(contentLength) : 0;
-                
-                if (!response.ok) {
-                    throw new Error(`${$_('attachment_item.load_error')}: ${response.status}`);
-                }
-                
-                const reader = response.body?.getReader();
-                if (!reader) {
-                    throw new Error('Cannot read response body');
-                }
-                
-                let loaded = 0;
-                const chunks: Uint8Array[] = [];
-                
-                while (true) {
-                    const { done, value } = await reader.read();
-                    
-                    if (done) break;
-                    
-                    chunks.push(value);
-                    loaded += value.length;
-                    
-                    if (total > 0) {
-                        progress = Math.round((loaded / total) * 100);
-                    } else {
-                        progress = Math.min(progress + 5, 90);
-                    }
-                }
-                
-                const totalLength = chunks.reduce((acc, chunk) => acc + chunk.length, 0);
-                const result = new Uint8Array(totalLength);
-                let offset = 0;
-                
-                for (const chunk of chunks) {
-                    result.set(chunk, offset);
-                    offset += chunk.length;
-                }
-                
-                const mimeType = getMediaMimeType(media);
-                const blob = new Blob([result], { type: mimeType || 'image/jpeg' });
-                const objectUrl = URL.createObjectURL(blob);
-                
+                progress = 15;
+                const objectUrl = await resolveMediaUrl(getMediaFileUrl(media));
                 blobUrl = objectUrl;
-                
                 progress = 100;
                 completeLoad();
             } else {
@@ -241,15 +194,8 @@
 
     function handleError(err: unknown) {
         loadState = 'error';
-        error = err instanceof Error ? err.message : $_('attachment_item.load_error');
+        error = apiErrorText(err, 'attachment_item.load_error');
         dispatch('error', { media, error });
-    }
-
-    // Utility functions
-    function getUrl(path: string): string {
-        const baseUrl = getServerUrl();
-        const cleanPath = path.startsWith('/') ? path.slice(1) : path;
-        return `${baseUrl}/${cleanPath}`;
     }
 
     function handleKeydown(event: KeyboardEvent) {
@@ -259,29 +205,27 @@
         }
     }
 
+    function handleItemKeydown(event: KeyboardEvent) {
+        event.stopPropagation();
+        handleKeydown(event);
+    }
+
     // Lifecycle hooks
     onMount(() => {
         loadMedia();
-        
-        return () => {
-            if (blobUrl) {
-                URL.revokeObjectURL(blobUrl);
-            }
-        };
     });
 
-    $: icon = getMediaIcon(media);
     $: title = getMediaTitle(media);
     $: subtitle = getMediaSubtitle(media);
     $: isOwnMessage = message && currentUserId !== null ? message.sender_id === currentUserId : false;
 </script>
 
 <div
-    class="media-item {compact ? 'compact' : ''} {isInAlbum ? 'in-album' : ''}"
+    class="media-item {compact ? 'compact' : ''} {isInAlbum ? 'in-album' : ''} {isOwnMessage ? 'own-message' : ''}"
     data-type={media.type}
     data-load-state={loadState}
     data-prevent-menu
-    style="width: {containerWidth}; height: {isMediaFile ? containerHeight : 'auto'};"
+    style={isMediaFile ? `width: ${containerWidth}; height: ${containerHeight};` : ''}
     role="button"
     tabindex="0"
     on:click={handleClick}
@@ -313,15 +257,19 @@
     
     {#if media.type === 'Photo'}
         {@const photo = media}
-        <div class="media-thumbnail {isInAlbum ? 'in-album' : ''}">
+        <div
+            class="media-thumbnail {isInAlbum ? 'in-album' : ''}"
+            role="button"
+            tabindex="0"
+            on:click|stopPropagation={handleClick}
+            on:keydown={handleItemKeydown}
+        >
             {#if thumbnailUrl && loadState !== 'loaded'}
                 <img
                     src={thumbnailUrl}
                     alt={title}
                     class="thumbnail"
                     loading="lazy"
-                    on:click|stopPropagation={handleClick}
-                    on:keydown={(e) => e.key === 'Enter' && handleClick()}
                 />
             {/if}
             
@@ -331,8 +279,6 @@
                     alt={title}
                     class="full-image"
                     loading="lazy"
-                    on:click|stopPropagation={handleClick}
-                    on:keydown={(e) => e.key === 'Enter' && handleClick()}
                 />
             {/if}
             
@@ -344,15 +290,19 @@
         </div>
     {:else if media.type === 'Video'}
         {@const video = media}
-        <div class="media-thumbnail {isInAlbum ? 'in-album' : ''}">
+        <div
+            class="media-thumbnail {isInAlbum ? 'in-album' : ''}"
+            role="button"
+            tabindex="0"
+            on:click|stopPropagation={handleClick}
+            on:keydown={handleItemKeydown}
+        >
             {#if thumbnailUrl && loadState !== 'loaded'}
                 <img
                     src={thumbnailUrl}
                     alt={title}
                     class="thumbnail"
                     loading="lazy"
-                    on:click|stopPropagation={handleClick}
-                    on:keydown={(e) => e.key === 'Enter' && handleClick()}
                 />
             {/if}
             
@@ -374,10 +324,9 @@
             </div>
         </div>
     {:else if media.type === 'Document'}
-        {@const doc = media}
         <div class="file-card">
             <div class="file-icon {isOwnMessage ? 'own-message' : 'other-message'}">
-                <FileText size={compact ? 20 : 32} />
+                <FileText size={compact ? 16 : 24} />
             </div>
             
             <div class="file-info">
@@ -386,31 +335,44 @@
                     <span class="meta-item">{subtitle}</span>
                 </div>
             </div>
-            
-            <div class="file-action">
-                <Download size={20} class="download-icon" />
-            </div>
         </div>
     {:else if media.type === 'Audio'}
-      <div class="file-card" on:click|stopPropagation={() => audioPlayer.load(media)}>
-        <div class="file-icon">
-          <Music size={compact ? 20 : 32} />
-        </div>
+      {@const isCurrentAudio = $audioPlayer.media === media}
+      {@const isAudioPlaying = isCurrentAudio && $audioPlayer.isPlaying}
+      <div
+        class="file-card"
+        role="button"
+        tabindex="0"
+        on:click|stopPropagation={() => isCurrentAudio ? audioPlayer.toggle() : audioPlayer.playMedia(media)}
+        on:keydown={(e) => (e.key === 'Enter' || e.key === ' ') && (isCurrentAudio ? audioPlayer.toggle() : audioPlayer.playMedia(media))}
+      >
+        <button
+          class="play-button {isAudioPlaying ? 'playing' : ''}"
+          aria-label={isAudioPlaying ? $_('common.pause') : $_('common.play')}
+          on:click|stopPropagation={(e) => {
+            e.stopPropagation();
+            if (isCurrentAudio) {
+              audioPlayer.toggle();
+            } else {
+              audioPlayer.playMedia(media);
+            }
+          }}
+        >
+          {#if isAudioPlaying}
+            <Pause size={20} />
+          {:else}
+            <Play size={20} />
+          {/if}
+        </button>
         <div class="file-info">
           <div class="file-name">{title}</div>
           <div class="file-meta">{subtitle}</div>
         </div>
-        <div class="file-action">
-          <button on:click|stopPropagation={(e) => { e.stopPropagation(); audioPlayer.load(media); }}>
-            <Play size={20} />
-          </button>
-        </div>
       </div>
     {:else if media.type === 'Voice'}
-        {@const voice = media}
         <div class="file-card">
             <div class="file-icon {isOwnMessage ? 'own-message' : 'other-message'}">
-                <Volume2 size={compact ? 20 : 32} />
+                <Volume2 size={compact ? 16 : 24} />
             </div>
             
             <div class="file-info">
@@ -454,26 +416,28 @@
             />
         {/if}
     {:else if media.type === 'Geo'}
-        {@const geo = media}
         <div class="media-icon">
-            <MapPin size={compact ? 20 : 32} />
+            <MapPin size={compact ? 16 : 24} />
         </div>
     {:else if media.type === 'Contact'}
-        {@const contact = media}
         <div class="media-icon">
-            <User size={compact ? 20 : 32} />
+            <User size={compact ? 16 : 24} />
         </div>
     {:else if media.type === 'Sticker'}
         {@const sticker = media}
-        <div class="media-thumbnail {isInAlbum ? 'in-album' : ''}">
+        <div
+            class="media-thumbnail {isInAlbum ? 'in-album' : ''}"
+            role="button"
+            tabindex="0"
+            on:click|stopPropagation={handleClick}
+            on:keydown={handleItemKeydown}
+        >
             {#if loadState === 'loaded'}
                 <img
                     src={displayUrl}
                     alt={title}
                     class="full-image"
                     loading="lazy"
-                    on:click|stopPropagation={handleClick}
-                    on:keydown={(e) => e.key === 'Enter' && handleClick()}
                 />
             {:else}
                 <img
@@ -481,22 +445,23 @@
                     alt={title}
                     class="thumbnail"
                     loading="lazy"
-                    on:click|stopPropagation={handleClick}
-                    on:keydown={(e) => e.key === 'Enter' && handleClick()}
                 />
             {/if}
         </div>
     {:else if media.type === 'Gif'}
-        {@const gif = media}
-        <div class="media-thumbnail {isInAlbum ? 'in-album' : ''}">
+        <div
+            class="media-thumbnail {isInAlbum ? 'in-album' : ''}"
+            role="button"
+            tabindex="0"
+            on:click|stopPropagation={handleClick}
+            on:keydown={handleItemKeydown}
+        >
             {#if thumbnailUrl && loadState !== 'loaded'}
                 <img
                     src={thumbnailUrl}
                     alt={title}
                     class="thumbnail"
                     loading="lazy"
-                    on:click|stopPropagation={handleClick}
-                    on:keydown={(e) => e.key === 'Enter' && handleClick()}
                 />
             {/if}
             
@@ -506,30 +471,13 @@
                     alt={title}
                     class="full-image"
                     loading="lazy"
-                    on:click|stopPropagation={handleClick}
-                    on:keydown={(e) => e.key === 'Enter' && handleClick()}
                 />
             {/if}
             
             <div class="file-badge gif-badge">GIF</div>
         </div>
     {/if}
-
-    {#if (media.type == 'Audio')}
-        <div class="media-info">
-            <div class="media-title" title={title}>{title}</div>
-            {#if !compact}
-                <div class="media-subtitle">{subtitle}</div>
-            {/if}
-        </div>
-    {/if}
 </div>
-
-<MediaViewer
-    bind:open={showMediaViewer}
-    media={media}
-    on:close={handleMediaViewerClose}
-/>
 
 <style>
     .media-item {
@@ -537,10 +485,8 @@
         display: flex;
         align-items: center;
         gap: 12px;
-        padding: 8px;
         border-radius: 8px;
         transition: transform box-shadow 0.2s ease;
-        border: 1px solid var(--border-color);
         min-width: 0;
         min-height: 0;
     }
@@ -556,6 +502,22 @@
         background: transparent;
     }
 
+    .media-item[data-type="Document"],
+    .media-item[data-type="Audio"],
+    .media-item[data-type="Voice"] {
+        padding: 0;
+        border: none;
+        background: transparent;
+        width: 100%;
+    }
+
+    .media-item[data-type="Geo"],
+    .media-item[data-type="Contact"] {
+        padding: 0;
+        border: none;
+        background: transparent;
+    }
+
     .media-item[data-type="Poll"] {
         padding: 0;
         border: none;
@@ -564,10 +526,18 @@
     }
 
     .media-item:hover {
-        background: var(--color-bg);
+        background: transparent;
+    }
+
+    .media-item.own-message:hover {
+        background: transparent;
     }
 
     .media-item[data-type="Poll"]:hover {
+        background: transparent;
+    }
+
+    .media-item.own-message[data-type="Poll"]:hover {
         background: transparent;
     }
 
@@ -635,11 +605,11 @@
 
     .progress-text {
         font-size: 0.8rem;
-        color: var(--color-text-muted);
+        color: var(--on-media-text-muted);
     }
 
     .error-overlay {
-        color: var(--color-error);
+        color: var(--color-danger);
         text-align: center;
     }
 
@@ -718,11 +688,11 @@
         left: 0;
         right: 0;
         bottom: 0;
-        background: rgba(0, 0, 0, 0.7);
+        background: var(--scrim-strong);
         display: flex;
         align-items: center;
         justify-content: center;
-        color: white;
+        color: var(--on-media-text);
         font-size: 12px;
         font-weight: 500;
     }
@@ -736,7 +706,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        background: rgba(0, 0, 0, 0.3);
+        background: var(--scrim-light);
         opacity: 0;
         transition: opacity 0.2s ease;
         pointer-events: none;
@@ -762,7 +732,7 @@
 
     .gif-badge {
         background: var(--surface-glass);
-        color: var(--color-text-button);
+        color: var(--on-media-text);
     }
 
     .duration-badge {
@@ -770,8 +740,8 @@
         bottom: 8px;
         right: 8px;
         padding: 4px 8px;
-        background: rgba(0, 0, 0, 0.8);
-        color: white;
+        background: var(--scrim-strong);
+        color: var(--on-media-text);
         border-radius: 4px;
         font-size: 0.7rem;
         font-weight: 600;
@@ -783,36 +753,44 @@
         align-items: center;
         gap: 10px;
         padding: 10px;
-        background: var(--surface-glass);
+        background: var(--bubble-card-bg, var(--surface-glass));
         border-radius: 8px;
-        transition: var(--transition);
+        transition: background-color var(--transition-fast), border-color var(--transition-fast),
+            opacity var(--transition-fast);
         cursor: pointer;
-        border: 1px solid transparent;
+        border: 1px solid var(--bubble-card-border, transparent);
         width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
     }
 
     .file-card:hover {
-        filter: var(--hover-filter);
+        background: var(--bubble-card-bg-hover, var(--color-bg-elevated));
+        border-color: var(--bubble-card-border-hover, var(--color-border));
     }
 
     .file-icon {
         flex-shrink: 0;
-        width: 36px;
-        height: 36px;
+        width: 44px;
+        height: 44px;
         display: flex;
         align-items: center;
         justify-content: center;
-        border-radius: 8px;
-        background: var(--color-bg-elevated);
-        color: var(--color-text);
+        border-radius: 10px;
+        background: var(--bubble-chip-bg, var(--color-bg-elevated));
+        color: var(--bubble-fg, var(--color-text));
+        margin: 0;
+        padding: 10px;
+        box-sizing: border-box;
     }
 
     .file-icon.own-message {
-        background: var(--color-accent);
+        background: var(--bubble-control-bg, var(--color-accent));
+        color: var(--bubble-control-fg, var(--color-button-text));
     }
 
     .file-icon.other-message {
-        background: var(--surface-glass);
+        background: var(--bubble-chip-bg, var(--surface-glass));
     }
 
     .file-info {
@@ -827,14 +805,14 @@
         text-overflow: ellipsis;
         white-space: nowrap;
         margin-bottom: 2px;
-        color: var(--color-text);
+        color: var(--bubble-fg, var(--color-text));
     }
 
     .file-meta {
         display: flex;
         gap: 6px;
         font-size: 0.75rem;
-        color: var(--color-text-button);
+        color: var(--bubble-fg-muted, color-mix(in srgb, var(--bubble-fg, var(--color-text)) 70%, transparent));
     }
 
     .meta-item {
@@ -843,6 +821,45 @@
 
     .file-action {
         flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .media-item[data-type="Audio"] .file-card {
+        gap: 12px;
+        padding: 10px 12px;
+    }
+
+    .play-button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        border: none;
+        border-radius: var(--radius-squircle, 22.7%);
+        background: var(--bubble-control-bg, var(--color-accent));
+        color: var(--bubble-control-fg, var(--color-button-text));
+        cursor: pointer;
+        flex-shrink: 0;
+        box-sizing: border-box;
+        transition: opacity 0.2s ease, background-color 0.2s ease;
+    }
+
+    .play-button:hover {
+        filter: var(--hover-filter);
+        opacity: 0.9;
+    }
+
+    .play-button:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+    }
+
+    .play-button.playing {
+        filter: var(--hover-filter);
     }
 
     .audio-player {
@@ -857,7 +874,7 @@
     .download-button {
         background: none;
         border: none;
-        color: var(--color-text-muted);
+        color: var(--bubble-fg-muted, var(--color-text-muted));
         cursor: pointer;
         padding: 4px;
         border-radius: 4px;
@@ -865,62 +882,40 @@
     }
 
     .download-button:hover {
-        color: var(--color-accent);
+        color: var(--bubble-fg, var(--color-accent));
         filter: var(--hover-filter);
     }
 
     .media-icon {
-        width: 60px;
-        height: 60px;
+        width: 44px;
+        height: 44px;
         display: flex;
         align-items: center;
         justify-content: center;
-        background: var(--color-bg-elevated);
-        border-radius: 6px;
-        color: var(--color-text-muted);
+        background: var(--bubble-chip-bg, var(--color-bg-elevated));
+        border-radius: 10px;
+        color: var(--bubble-fg-muted, var(--color-text-muted));
         flex-shrink: 0;
+        padding: 10px;
+        box-sizing: border-box;
     }
 
     .media-item.compact .media-icon {
         width: 40px;
         height: 40px;
+        padding: 9px;
     }
-
-    .media-info {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-    }
-
-    .media-title {
-        font-weight: 500;
-        color: var(--color-text);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    .media-subtitle {
-        font-size: 12px;
-        color: var(--color-text-muted);
-        margin-top: 2px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
 
     @media (max-width: 768px) {
         .file-card {
             padding: 8px;
             gap: 8px;
         }
-        
+
         .file-icon {
-            width: 32px;
-            height: 32px;
+            width: 40px;
+            height: 40px;
+            padding: 9px;
         }
         
         .audio-player {
@@ -946,8 +941,9 @@
         }
         
         .file-icon {
-            width: 28px;
-            height: 28px;
+            width: 36px;
+            height: 36px;
+            padding: 8px;
         }
         
         .audio-player {

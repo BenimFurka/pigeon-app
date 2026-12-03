@@ -4,7 +4,9 @@
     import { ChatType, type Chat, type ChatPreview, type ChatMember } from '$lib/types/models';
     import { useJoinPublicChat } from '$lib/queries/chats';
     import { _ } from 'svelte-i18n';
+    import { canSendAny } from '$lib/utils/permissions';
 
+    import { apiErrorText } from '$lib/errors';
     // Props
     export let chatContext: {
         selectedChat: ChatPreview | null;
@@ -29,8 +31,8 @@
     $: isGroup = chatType === ChatType.GROUP;
     $: isChannel = chatType === ChatType.CHANNEL;
     $: isPublic = chat?.is_public ?? chatPreview?.is_public ?? false;
-    $: joinPending = Boolean($joinChat?.isPending);
-    $: joinError = $joinChat?.error ? String($joinChat.error) : null;
+    $: joinPending = Boolean($joinChat.isPending);
+    $: joinError = $joinChat.error ? apiErrorText($joinChat.error) : null;
 
     // Event handlers
     async function handleJoinClick() {
@@ -72,7 +74,7 @@
         {#if joinError}
             <div class="state error">{joinError}</div>
         {/if}
-    {:else if !myMembership.can_send_messages}
+    {:else if !canSendAny(myMembership.permissions)}
         {#if isGroup}
             <span>{$_('chat_access.cannot_write_group')}</span>
         {:else if isChannel}
@@ -86,7 +88,7 @@
 <style>
     .prompt {
         padding: 12px;
-        border-top: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
+        border-top: 1px solid var(--color-border);
         display: flex;
         flex-direction: column;
         gap: 8px;
@@ -111,11 +113,10 @@
         font-size: 14px;
         border-radius: var(--radius-sm, 8px);
         padding: 12px;
-        min-height: 40px;
     }
 
     .state.loading {
-        color: var(--color-text-muted, rgba(255, 255, 255, 0.65));
+        color: var(--color-text-muted);
     }
 
     .state.warning {

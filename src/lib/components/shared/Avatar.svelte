@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { onMount } from 'svelte';
     import { useAvatar } from '$lib/queries/avatar';
     import { assets } from '$app/paths';
 
@@ -12,14 +11,9 @@
     const fallbackImage: string = `${assets}/assets/image/default.png`;
 
     // State
-    let isVisible = false;
-    let container: HTMLDivElement;
     let imageError = false;
-    let avatarQuery: ReturnType<typeof useAvatar> | null = null;
-    let avatarData: any = null;
 
     // Computed values
-    $: currentAvatarUrl = avatarUrl;
     $: resolvedSize = typeof size === 'number'
         ? size
         : size === 'small'
@@ -28,16 +22,17 @@
                 ? 44
                 : size === 'large'
                     ? 60
-                    : 90;
-    $: avatarQuery = isVisible && currentAvatarUrl ? useAvatar(currentAvatarUrl) : null;
+                    : 120;
+
+    $: avatarQuery = avatarUrl ? useAvatar(avatarUrl) : null;
     $: avatarData = avatarQuery ? $avatarQuery : null;
 
     // Reactive statements
     $: {
-        if (currentAvatarUrl) {
+        if (avatarUrl) {
             imageError = false;
         }
-        
+
         if (avatarData) {
             if (avatarData.data) {
                 imageError = false;
@@ -52,57 +47,35 @@
     function handleImageError() {
         imageError = true;
     }
-
-    // Lifecycle hooks
-    onMount(() => {
-        const rect = container.getBoundingClientRect();
-        const isAlreadyVisible = rect.top < window.innerHeight && rect.bottom > 0;
-        if (isAlreadyVisible) {
-            isVisible = true;
-            return;
-        }
-
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                if (entry.isIntersecting) {
-                    isVisible = true;
-                    observer.disconnect();
-                }
-            },
-            { threshold: 0.1 }
-        );
-        observer.observe(container);
-        return () => observer.disconnect();
-    });
 </script>
 
-<div 
-    bind:this={container} 
+<div
     class="avatar-container no-text-select {className}"
     style="width: {resolvedSize}px; height: {resolvedSize}px;"
 >
-    {#if isVisible && avatarData?.data && !imageError}
-        <img 
-            src={avatarData.data} 
-            alt="" 
+    {#if avatarData?.data && !imageError}
+        <img
+            src={avatarData.data}
+            alt=""
             class="avatar"
             on:error={handleImageError}
         />
     {:else}
-        <img 
-            src={fallbackImage} 
-            alt="" 
+        <img
+            src={fallbackImage}
+            alt=""
             class="avatar fallback"
         />
     {/if}
 </div>
 
 <style>
-	.avatar-container { 
-		--avatar-radius: 22.7%;
-		position: relative; 
+	.avatar-container {
+		--avatar-radius: var(--radius-squircle, 22.7%);
+		position: relative;
 		overflow: hidden;
 		border-radius: var(--avatar-radius);
+		flex-shrink: 0;
 	}
 
 	.avatar {

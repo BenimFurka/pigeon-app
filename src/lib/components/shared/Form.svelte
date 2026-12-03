@@ -4,15 +4,22 @@
     import type { InputItem } from "$lib/types/components";
     import { _ } from 'svelte-i18n';
 
+    let formCounter = 0;
+
     // Props
     export let title: string = '';
+    export let hint: string = '';
     export let submit: string = $_('form.submit');
     export let fields: InputItem[] = [];
-    export let onSubmit: (e: SubmitEvent) => void = (e) => {};
+    export let onSubmit: (e: SubmitEvent) => void = () => {};
     export let active = false;
     export let disabled = false;
+    export let formId: string = '';
+    export let hideSubmit: boolean = false;
 
-    // Event handlers
+    const uid = `form-${formCounter++}`;
+    const domId = (fieldId: string) => `${uid}-${fieldId}`;
+
     function handleSubmit(e: SubmitEvent) {
         if (!disabled) {
             onSubmit(e);
@@ -23,16 +30,20 @@
 </script>
 
 <div>
-    <form on:submit|preventDefault={handleSubmit} class={`${active ? 'active' : ''}`} class:disabled={disabled}>
+    <form id={formId || undefined} on:submit|preventDefault={handleSubmit} class={`${active ? 'active' : ''}`} class:disabled={disabled}>
         {#if title}
             <h2>{title}</h2>
         {/if}
 
-        {#each fields as field, i}
+        {#if hint}
+            <p class="hint">{hint}</p>
+        {/if}
+
+        {#each fields as field}
             {#if field.type === 'text' || field.type === 'password' || field.type === 'email' || field.type === 'select'}
                 <Input
                     label={field.label}
-                    id={field.id}
+                    id={domId(field.id)}
                     name={field.id}
                     type={field.type}
                     placeholder={field.placeholder}
@@ -45,7 +56,7 @@
             {:else if field.type === 'checkbox'}
                 <Input
                     label={field.label}
-                    id={field.id}
+                    id={domId(field.id)}
                     name={field.id}
                     type={field.type}
                     checked={field.checked}
@@ -55,9 +66,11 @@
         {/each}
 
         <slot name="additional-content"></slot>
-        <Button type="submit" style="width: 100%; margin: 20px 0px 0px 0px;">
-            {submit}
-        </Button>
+        {#if !hideSubmit}
+            <Button type="submit" style="width: 100%; margin: 20px 0px 0px 0px;">
+                {submit}
+            </Button>
+        {/if}
     </form>
 </div>
 
@@ -78,5 +91,12 @@
     
     form.disabled * {
         cursor: not-allowed;
+    }
+
+    .hint {
+        margin: 0 0 8px 0;
+        font-size: 0.85rem;
+        line-height: 1.4;
+        color: var(--color-text-muted);
     }
 </style>

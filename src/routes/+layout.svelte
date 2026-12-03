@@ -4,20 +4,32 @@
   import { get, type Unsubscriber } from 'svelte/store';
 
   import { queryClient } from '$lib/query';
+  import { setupQueryPersistence } from '$lib/query-persist';
   import config from '$lib/config';
   import { changeLocale, setupI18n } from '$lib/i18n';
   import { assets } from '$app/paths';
+  import '@pigeon/shared/tokens.css';
+  import '@pigeon/shared/base.css';
   import '../styles/index.scss';
+  import '$lib/stores/variant';
+  import '$lib/stores/modifiers';
+  import '$lib/stores/accent';
+  import '$lib/stores/bubbles';
   import { loggedIn } from '$lib/stores/auth';
   import { newsEnabled } from '$lib/stores/news';
   import { getNewsForUser } from '$lib/api';
+  import { connectionStatus } from '$lib/stores/connection';
+  import { chatKeys, ensureSavedChat } from '$lib/queries/chats';
+  import { messageKeys } from '$lib/queries/messages';
+  import { profileKeys } from '$lib/queries/profile';
+  import { avatarKeys } from '$lib/queries/avatar';
   import NewsModal from '$lib/components/forms/modals/NewsModal.svelte';
 
-  const initialLocale = get(config)?.app?.defaultLanguage;
+  const initialLocale = get(config).app.defaultLanguage;
   setupI18n(initialLocale);
 
   const unsubscribe: Unsubscriber = config.subscribe(($config) => {
-    const desiredLocale = $config?.app?.defaultLanguage;
+    const desiredLocale = $config.app.defaultLanguage;
     if (desiredLocale) {
       changeLocale(desiredLocale);
     }
@@ -25,9 +37,12 @@
 
   let showNewsModal = false;
   let currentNews: import('$lib/types/models').News | null = null;
+  let queryReady = false;
+  let lastConnectionStatus: string | null = null;
 
   async function checkForNews() {
     try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       const enabled = get(newsEnabled);
       const response = await getNewsForUser();
       if (response.data && !response.data.is_read && enabled) {
@@ -39,20 +54,72 @@
     }
   }
 
+  function softRefreshServerState() {
+    if (!get(loggedIn)) return;
+    void queryClient.invalidateQueries({ queryKey: chatKeys.all });
+    void queryClient.invalidateQueries({ queryKey: messageKeys.all });
+    void queryClient.invalidateQueries({ queryKey: profileKeys.current() });
+  }
+
+  function invalidateBlobUrls() {
+    void queryClient.invalidateQueries({ queryKey: avatarKeys.all });
+  }
+
   onMount(() => {
-    const unsubscribeAuth = loggedIn.subscribe((isLoggedIn) => {
-      if (isLoggedIn) {
-        checkForNews();
+    let unsubAuth: (() => void) | undefined;
+    let unsubConn: (() => void) | undefined;
+    let cancelled = false as boolean;
+
+    const onOnline = () => softRefreshServerState();
+
+    void (async () => {
+      try {
+        await setupQueryPersistence(queryClient);
+      } catch (err) {
+        console.warn('Query persistence setup failed:', err);
+      } finally {
+        if (!cancelled) {
+          queryReady = true;
+        }
       }
-    });
+
+      if (cancelled) return;
+
+      invalidateBlobUrls();
+
+      unsubAuth = loggedIn.subscribe((isLoggedIn) => {
+        if (isLoggedIn) {
+          checkForNews();
+          void ensureSavedChat().catch((e) =>
+            console.warn('Failed to ensure Saved Messages chat:', e)
+          );
+        }
+      });
+
+      unsubConn = connectionStatus.subscribe((status) => {
+        if (
+          lastConnectionStatus !== null &&
+          lastConnectionStatus !== 'connected' &&
+          status === 'connected'
+        ) {
+          softRefreshServerState();
+        }
+        lastConnectionStatus = status;
+      });
+
+      window.addEventListener('online', onOnline);
+    })();
 
     return () => {
-      unsubscribeAuth?.();
+      cancelled = true;
+      unsubAuth?.();
+      unsubConn?.();
+      window.removeEventListener('online', onOnline);
     };
   });
 
   onDestroy(() => {
-    unsubscribe?.();
+    unsubscribe();
   });
 </script>
 
@@ -62,13 +129,15 @@
 <link rel="stylesheet" href={`${assets}/global.css`} />
 </svelte:head>
  
-<QueryClientProvider client={queryClient}>
-    <slot />
-    {#if currentNews}
-      <NewsModal 
-        isOpen={showNewsModal} 
-        news={currentNews} 
-        on:close={() => showNewsModal = false} 
-      />
-    {/if}
-</QueryClientProvider>
+{#if queryReady}
+  <QueryClientProvider client={queryClient}>
+      <slot />
+      {#if currentNews}
+        <NewsModal 
+          open={showNewsModal} 
+          news={currentNews} 
+          on:close={() => showNewsModal = false} 
+        />
+      {/if}
+  </QueryClientProvider>
+{/if}

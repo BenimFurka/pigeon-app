@@ -6,23 +6,26 @@
     // Props
     export let reactions: MessageReaction[] = [];
     export let currentUserId: number | null = null;
-    export let isOwnMessage: boolean = false;
     export let messageId: number | null = null;
 
     // Event dispatcher
     const dispatch = createEventDispatcher();
 
     // Computed values
-    $: reactionsByEmoji = (reactions || []).filter(r => r && r.emoji).reduce((acc, r) => {
-        if (!acc[r.emoji]) acc[r.emoji] = [] as number[];
-        acc[r.emoji].push(r.user_id);
+    $: reactionsByEmoji = reactions.filter(r => r.emoji).reduce((acc, r) => {
+        const list = acc.get(r.emoji);
+        if (list) {
+            list.push(r.user_id);
+        } else {
+            acc.set(r.emoji, [r.user_id]);
+        }
         return acc;
-    }, {} as Record<string, number[]>);
+    }, new Map<string, number[]>());
 
     // Utility functions
     function hasUser(emoji: string): boolean {
         if (!currentUserId) return false;
-        return (reactionsByEmoji[emoji] || []).includes(currentUserId);
+        return reactionsByEmoji.get(emoji)?.includes(currentUserId) ?? false;
     }
 
     // Event handlers
@@ -37,13 +40,12 @@
     }
 </script>
 
-{#if Object.keys(reactionsByEmoji).length > 0}
-  <div class="reactions" class:own-message={isOwnMessage}>
-    {#each Object.entries(reactionsByEmoji) as [emoji, userIds]}
+{#if reactionsByEmoji.size > 0}
+  <div class="reactions">
+    {#each [...reactionsByEmoji] as [emoji, userIds]}
       <button 
         class="reaction-item no-text-select" 
         class:has-user={hasUser(emoji)} 
-        class:own-reaction={isOwnMessage && hasUser(emoji)}
         on:click={() => handleReactionClick(emoji)}
         title={hasUser(emoji) ? $_('reaction_list.remove_reaction') : $_('reaction_list.add_reaction')}
       >
@@ -69,28 +71,29 @@
     align-items: center;
     gap: 4px;
     padding: 4px 8px;
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: var(--bubble-chip-bg, var(--overlay-muted));
+    border: 1px solid var(--bubble-chip-border, var(--overlay-border));
     border-radius: 12px;
     font-size: 14px;
     transition: all 0.2s ease;
     cursor: pointer;
     font-family: inherit;
-    color: inherit;
+    color: var(--bubble-fg, inherit);
   }
   
   .reaction-item:hover {
-    background: rgba(255, 255, 255, 0.15);
+    background: var(--bubble-chip-bg-hover, var(--overlay-strong));
     transform: translateY(-1px);
   }
   
   .reaction-item.has-user {
-    background: var(--color-accent);
-    border-color: var(--color-accent);
+    background: var(--bubble-reaction-own-bg, var(--color-accent));
+    border-color: var(--bubble-reaction-own-border, var(--color-accent));
+    color: var(--bubble-reaction-own-fg, inherit);
   }
   
   .reaction-item.has-user:hover {
-    background: var(--color-accent);
+    background: var(--bubble-reaction-own-bg, var(--color-accent));
     opacity: 0.9;
   }
   
@@ -107,24 +110,5 @@
   
   .reaction-item.has-user .count {
     opacity: 1;
-  }
-  
-  .own-message .reaction-item.own-reaction {
-    background: rgba(255, 255, 255, 0.9);
-    border-color: rgba(255, 255, 255, 0.9);
-    color: #333;
-  }
-  
-  .own-message .reaction-item.own-reaction:hover {
-    background: rgba(255, 255, 255, 0.95);
-  }
-  
-  .own-message .reaction-item.own-reaction .emoji {
-    filter: none;
-  }
-  
-  .own-message .reaction-item.own-reaction .count {
-    opacity: 1;
-    color: #333;
   }
 </style>

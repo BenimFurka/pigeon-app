@@ -1,3 +1,5 @@
+@use 'text-select' as text-select;
+
 input[type="checkbox"] {
 	appearance: none;
 	width: 20px;
@@ -8,15 +10,15 @@ input[type="checkbox"] {
 	background: var(--color-bg);
 	transition: all 0.2s ease;
 	position: relative;
-	@extend .no-text-select;
+	@include text-select.no-text-select;
 
 	&:hover {
-		border-color: var(--color-primary);
+		border-color: var(--color-accent);
 	}
 
 	&:checked {
-		background: var(--color-primary);
-		border-color: var(--color-primary);
+		background: var(--color-accent);
+		border-color: var(--color-accent);
 
 		&::after {
 			content: '';
@@ -31,8 +33,25 @@ input[type="checkbox"] {
 		}
 	}
 
+	&:indeterminate {
+		background: var(--color-accent);
+		border-color: var(--color-accent);
+
+		&::after {
+			content: '';
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			transform: translate(-50%, -50%);
+			width: 10px;
+			height: 2px;
+			border-radius: 1px;
+			background: var(--color-on-accent);
+		}
+	}
+
 	&:focus {
-		outline: 2px solid var(--color-primary);
+		outline: 2px solid var(--color-accent);
 		outline-offset: 2px;
 	}
 

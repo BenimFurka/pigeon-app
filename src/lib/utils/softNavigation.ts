@@ -1,25 +1,13 @@
 import { browser } from '$app/environment';
-import { dev } from '$app/environment';
+import { goto } from '$app/navigation';
 
-export function softNavigate(url: string) {
+export async function softNavigate(url: string) {
     if (!browser) return;
-
-    let finalUrl = url;
-    if (!dev) {
-        const currentPath = window.location.pathname;
-        const isOnWebBase = currentPath.startsWith('/web/');
-        
-        if (url.startsWith('/chats/')) {
-            finalUrl = '/web' + url;
-        } else if (url === '/chats') {
-            finalUrl = isOnWebBase ? url : '/web/chats';
-        } else if (url === '/') {
-            finalUrl = isOnWebBase ? '/web/' : '/';
-        }
+    try {
+        await goto(url);
+    } catch (error) {
+        console.error('[softNavigate] Navigation failed', error);
     }
-
-    window.history.pushState({}, '', finalUrl);
-    window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
 }
 
 export function getCurrentChatId(): number | null {

@@ -10,12 +10,13 @@
         verifyEmail,
         requestPasswordReset,
         verifyPasswordReset,
-        authError
+        authError,
+        authErrorKey
     } from '$lib/stores/auth';
     import { writable } from 'svelte/store';
     import type { InputItem } from '$lib/types/components';
-    import { onMount } from 'svelte';
     import { _ } from 'svelte-i18n';
+    import { errorKeyText } from '$lib/errors';
     import { session } from '$lib/session';
 
     // Stores
@@ -24,7 +25,6 @@
     // State
     let view = 'login';
     let showSettingsModal = false;
-    let isMobile = false;
     
     // Form Data
     let loginData = {
@@ -53,39 +53,25 @@
     };
 
 	$: loginFields = [
-		{ id: 'login', label: $_('auth.login_email_username'), type: 'text', required: true, placeholder: $_('auth.login_email_username') },
-		{ id: 'password', label: $_('auth.password'), type: 'password', required: true, placeholder: $_('auth.password') }
+		{ id: 'login', label: $_('auth.login_email_username'), type: 'text', required: true, placeholder: $_('auth.placeholders.login') },
+		{ id: 'password', label: $_('auth.password'), type: 'password', required: true, placeholder: $_('auth.placeholders.password') }
 	] as InputItem[];
 	$: registerFields = [
-		{ id: 'display', label: $_('auth.display_name'), type: 'text', placeholder: $_('auth.display_name') },
-		{ id: 'username', label: $_('auth.username'), type: 'text', required: true, placeholder: $_('auth.username') },
-		{ id: 'email', label: 'Email', type: 'email', required: true, placeholder: 'Email' },
-		{ id: 'password', label: $_('auth.password'), type: 'password', required: true, placeholder: $_('auth.password') }
+		{ id: 'display', label: $_('auth.display_name'), type: 'text', placeholder: $_('auth.placeholders.display_name') },
+		{ id: 'username', label: $_('auth.username'), type: 'text', required: true, placeholder: $_('auth.placeholders.username') },
+		{ id: 'email', label: 'Email', type: 'email', required: true, placeholder: $_('auth.placeholders.email') },
+		{ id: 'password', label: $_('auth.password'), type: 'password', required: true, placeholder: $_('auth.placeholders.password') }
 	] as InputItem[];
 	$: verifyFields = [
-		{ id: 'code', label: $_('auth.email_code'), type: 'text', required: true, placeholder: $_('auth.email_code') }
+		{ id: 'code', label: $_('auth.email_code'), type: 'text', required: true, placeholder: $_('auth.placeholders.code') }
 	] as InputItem[];
 	$: forgotPasswordFields = [
-		{ id: 'email', label: $_('auth.enter_email'), type: 'email', required: true, placeholder: $_('auth.enter_email') }
+		{ id: 'email', label: $_('auth.enter_email'), type: 'email', required: true, placeholder: $_('auth.placeholders.email') }
 	] as InputItem[];
 	$: resetPasswordFields = [
-		{ id: 'code', label: $_('auth.email_code'), type: 'text', required: true, placeholder: $_('auth.email_code') },
-		{ id: 'new_password', label: $_('auth.new_password'), type: 'password', required: true, placeholder: $_('auth.new_password') }
+		{ id: 'code', label: $_('auth.email_code'), type: 'text', required: true, placeholder: $_('auth.placeholders.code') },
+		{ id: 'new_password', label: $_('auth.new_password'), type: 'password', required: true, placeholder: $_('auth.placeholders.new_password') }
 	] as InputItem[];
-
-    // Lifecycle hooks
-    onMount(() => {
-        const checkMobile = () => {
-            isMobile = window.innerWidth <= 768;
-        };
-        
-        checkMobile();
-        window.addEventListener('resize', checkMobile);
-        
-        return () => {
-            window.removeEventListener('resize', checkMobile);
-        };
-    });
 
     // Event handlers
     async function handleLogin(event: SubmitEvent) {
@@ -170,6 +156,7 @@
     // Utility functions
 	function switchView(newView: string) {
 		authError.set(null);
+		authErrorKey.set(null);
 		view = newView;
 	}
 
@@ -204,8 +191,8 @@
 		/>
 	{/if}
 
-	{#if $authError}
-		<div class="error">{$authError}</div>
+	{#if $authError || $authErrorKey}
+		<div class="error">{errorKeyText($authErrorKey, $authError)}</div>
 	{/if}
 
 		<Form
@@ -226,6 +213,7 @@
 
 		<Form
 			title={$_('auth.verify_email_title')}
+			hint={$_('auth.check_spam')}
 			active={view === 'verifyEmail'}
 			fields={verifyFields}
 			onSubmit={handleVerify}
@@ -244,6 +232,7 @@
 
 		<Form
 			title={$_('auth.set_new_password_title')}
+			hint={$_('auth.check_spam')}
 			active={view === 'resetPassword'}
 			fields={resetPasswordFields}
 			onSubmit={handleResetPassword}
@@ -275,7 +264,6 @@
 <SettingsModal
 	open={showSettingsModal}
 	on:close={closeSettingsModal}
-	zIndex={1300}
 />
 
 <style>
@@ -288,7 +276,7 @@
 		padding: 26px;
 		border-radius: 12px;
 		width: min(90%, 240px);
-		transition: var(--transition);
+		transition: background-color var(--transition-base), color var(--transition-base);
         align-self: center;
 	}
 
@@ -325,14 +313,14 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+		box-shadow: 0 4px 12px var(--shadow-color);
 		transition: all 0.3s ease;
 		z-index: 1000;
 	}
 
 	.floating-settings-btn:hover {
 		transform: scale(1.05);
-		box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+		box-shadow: 0 6px 16px var(--shadow-color);
 	}
 
 	.floating-settings-btn:active {
