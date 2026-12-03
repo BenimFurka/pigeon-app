@@ -1,0 +1,419 @@
+@charset "UTF-8";
+
+:root {
+  --hue-accent: 275.43;
+  --hue-bg: var(--hue-accent);
+  --accent-l: 0.5046;
+  --accent-c: 0.1569;
+  --accent-l-hover: 0.4279;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --color-on-accent: #FAFAFA;
+  --color-button-text: var(--color-on-accent);
+  --color-button-text-muted: color-mix(in srgb, var(--color-button-text) 62%, transparent);
+  --bubble-own-bg: var(--color-accent);
+  --bubble-own-fg: var(--color-on-accent);
+  --bubble-other-bg: var(--color-bg-elevated);
+  --bubble-other-fg: var(--color-text);
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --on-media-text: #fff;
+  --on-media-text-muted: rgba(255, 255, 255, 0.65);
+  --on-media-subtle: color-mix(in srgb, #fff 10%, transparent);
+  --on-media-overlay: color-mix(in srgb, #fff 12%, transparent);
+  --on-media-overlay-hover: color-mix(in srgb, #fff 20%, transparent);
+  --on-media-border: color-mix(in srgb, #fff 30%, transparent);
+  --scrim-light: rgba(0, 0, 0, 0.3);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --scrim-strong: rgba(0, 0, 0, 0.75);
+  --shadow-color: color-mix(in srgb, #000 25%, transparent);
+  --shadow-color-strong: color-mix(in srgb, #000 40%, transparent);
+  --shadow-surface: 0 1px 2px var(--shadow-color), 0 4px 12px var(--shadow-color);
+  --radius-squircle: 22.7%;
+  --avatar-size-small: 32px;
+  --avatar-size-medium: 44px;
+  --avatar-size-large: 60px;
+  --avatar-size-profile: 120px;
+  --transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-base: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  color-scheme: dark;
+  --bg-l: 0.1656;
+  --bg-c: 0.0086;
+  --elev-delta: 0.0373;
+  --elev-c: 0.016;
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --color-bg: oklch(var(--bg-l) var(--bg-c) var(--hue-bg));
+  --color-bg-elevated: oklch(
+    calc(var(--bg-l) + var(--elev-delta)) var(--elev-c) var(--hue-bg)
+  );
+  --color-accent: oklch(var(--accent-l) var(--accent-c) var(--hue-accent));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-hover: oklch(var(--accent-l-hover) var(--accent-c) var(--hue-accent));
+  --color-border: #333333;
+  --color-text: #FAFAFA;
+  --color-text-muted: rgba(250, 250, 250, 0.65);
+  --color-danger: #ff4d4d;
+  --color-danger-soft: rgba(255, 77, 77, 0.1);
+  --color-success: #2ecc71;
+  --color-success-soft: rgba(46, 204, 113, 0.14);
+  --color-online: var(--color-success);
+  --color-warning: #ffc107;
+  --color-warning-soft: rgba(255, 193, 7, 0.1);
+  --surface-glass: rgba(255, 255, 255, 0.03);
+  --hover-filter: brightness(0.9);
+  --code-bg: #1e1f29;
+  --code-fg: #f8f8f2;
+  --code-comment: #7688c9;
+  --code-keyword: #ff79c6;
+  --code-string: #f1fa8c;
+  --code-number: #bd93f9;
+  --code-function: #50fa7b;
+  --code-attr: #8be9fd;
+  --code-meta: #ffb86c;
+  --code-diff-del-bg: #ff5555;
+  --code-diff-add-bg: #50fa7b;
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --color-bg: oklch(var(--bg-l) var(--bg-c) var(--hue-bg));
+  --color-bg-elevated: oklch(
+    calc(var(--bg-l) + var(--elev-delta)) var(--elev-c) var(--hue-bg)
+  );
+  --color-accent: oklch(var(--accent-l) var(--accent-c) var(--hue-accent));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-hover: oklch(var(--accent-l-hover) var(--accent-c) var(--hue-accent));
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg-l: 0.1656;
+  --bg-c: 0.0086;
+  --elev-delta: 0.0373;
+  --elev-c: 0.016;
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --color-bg: oklch(var(--bg-l) var(--bg-c) var(--hue-bg));
+  --color-bg-elevated: oklch(
+    calc(var(--bg-l) + var(--elev-delta)) var(--elev-c) var(--hue-bg)
+  );
+  --color-accent: oklch(var(--accent-l) var(--accent-c) var(--hue-accent));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-hover: oklch(var(--accent-l-hover) var(--accent-c) var(--hue-accent));
+  --color-border: #333333;
+  --color-text: #FAFAFA;
+  --color-text-muted: rgba(250, 250, 250, 0.65);
+  --color-danger: #ff4d4d;
+  --color-danger-soft: rgba(255, 77, 77, 0.1);
+  --color-success: #2ecc71;
+  --color-success-soft: rgba(46, 204, 113, 0.14);
+  --color-online: var(--color-success);
+  --color-warning: #ffc107;
+  --color-warning-soft: rgba(255, 193, 7, 0.1);
+  --surface-glass: rgba(255, 255, 255, 0.03);
+  --hover-filter: brightness(0.9);
+  --code-bg: #1e1f29;
+  --code-fg: #f8f8f2;
+  --code-comment: #7688c9;
+  --code-keyword: #ff79c6;
+  --code-string: #f1fa8c;
+  --code-number: #bd93f9;
+  --code-function: #50fa7b;
+  --code-attr: #8be9fd;
+  --code-meta: #ffb86c;
+  --code-diff-del-bg: #ff5555;
+  --code-diff-add-bg: #50fa7b;
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --color-bg: oklch(var(--bg-l) var(--bg-c) var(--hue-bg));
+  --color-bg-elevated: oklch(
+    calc(var(--bg-l) + var(--elev-delta)) var(--elev-c) var(--hue-bg)
+  );
+  --color-accent: oklch(var(--accent-l) var(--accent-c) var(--hue-accent));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-hover: oklch(var(--accent-l-hover) var(--accent-c) var(--hue-accent));
+}
+:root[data-theme=light] {
+  color-scheme: light;
+  --bg-l: 0.98;
+  --bg-c: 0.0017;
+  --elev-delta: -0.1;
+  --elev-c: 0;
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --color-bg: oklch(var(--bg-l) var(--bg-c) var(--hue-bg));
+  --color-bg-elevated: oklch(
+    calc(var(--bg-l) + var(--elev-delta)) var(--elev-c) var(--hue-bg)
+  );
+  --color-accent: oklch(var(--accent-l) var(--accent-c) var(--hue-accent));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-hover: oklch(var(--accent-l-hover) var(--accent-c) var(--hue-accent));
+  --color-border: #d0d5dd;
+  --color-text: #111827;
+  --color-text-muted: #656c76;
+  --color-danger: #dc2626;
+  --color-danger-soft: rgba(220, 38, 38, 0.08);
+  --color-success: #16a34a;
+  --color-success-soft: rgba(22, 163, 74, 0.12);
+  --color-online: var(--color-success);
+  --color-warning: #a16207;
+  --color-warning-soft: rgba(161, 98, 7, 0.1);
+  --surface-glass: rgba(0, 0, 0, 0.04);
+  --hover-filter: brightness(0.96);
+  --code-bg: #f6f8fa;
+  --code-fg: #24292f;
+  --code-comment: #57606a;
+  --code-keyword: #cf222e;
+  --code-string: #0a3069;
+  --code-number: #0550ae;
+  --code-function: #6639ba;
+  --code-attr: #953800;
+  --code-meta: #8250df;
+  --code-diff-del-bg: #ffdcd7;
+  --code-diff-add-bg: #dafbe1;
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --color-bg: oklch(var(--bg-l) var(--bg-c) var(--hue-bg));
+  --color-bg-elevated: oklch(
+    calc(var(--bg-l) + var(--elev-delta)) var(--elev-c) var(--hue-bg)
+  );
+  --color-accent: oklch(var(--accent-l) var(--accent-c) var(--hue-accent));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-hover: oklch(var(--accent-l-hover) var(--accent-c) var(--hue-accent));
+}
+:root[data-mod-oled=on] {
+  --bg-l: 0;
+  --bg-c: 0;
+  --elev-delta: 0.1408;
+  --elev-c: 0.0044;
+}
+:root[data-mod-dim=on] {
+  --elev-delta: 0.022;
+  --elev-c: 0.002;
+  --color-text-muted: rgba(250, 250, 250, 0.5);
+  --surface-glass: rgba(255, 255, 255, 0.02);
+}
+:root[data-mod-contrast=on] {
+  --color-border: #6b7280;
+  --color-text: #ffffff;
+  --color-text-muted: rgba(255, 255, 255, 0.9);
+  --elev-delta: 0.0558;
+  --elev-c: 0.0195;
+}
+:root[data-theme=light][data-mod-oled=on] {
+  --bg-l: 1;
+  --bg-c: 0;
+  --elev-delta: -0.1;
+  --elev-c: 0;
+}
+:root[data-theme=light][data-mod-dim=on] {
+  --elev-delta: -0.05;
+  --color-text-muted: #7c838f;
+  --surface-glass: rgba(0, 0, 0, 0.025);
+}
+:root[data-theme=light][data-mod-contrast=on] {
+  --color-border: #98a0ad;
+  --color-text: #000000;
+  --color-text-muted: #4a505c;
+  --elev-delta: -0.14;
+}
+:root[data-own-bubble=neutral] {
+  --bubble-own-bg: var(--color-bg-elevated);
+  --bubble-own-fg: var(--color-text);
+}
+:root[data-other-bubble=accent] {
+  --bubble-other-bg: var(--color-accent);
+  --bubble-other-fg: var(--color-on-accent);
+}
+
+.palette-preview {
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --color-bg: oklch(var(--bg-l) var(--bg-c) var(--hue-bg));
+  --color-bg-elevated: oklch(
+    calc(var(--bg-l) + var(--elev-delta)) var(--elev-c) var(--hue-bg)
+  );
+  --color-accent: oklch(var(--accent-l) var(--accent-c) var(--hue-accent));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-hover: oklch(var(--accent-l-hover) var(--accent-c) var(--hue-accent));
+}
+
+.palette-preview[data-variant=dark] {
+  color-scheme: dark;
+  --bg-l: 0.1656;
+  --bg-c: 0.0086;
+  --elev-delta: 0.0373;
+  --elev-c: 0.016;
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --color-bg: oklch(var(--bg-l) var(--bg-c) var(--hue-bg));
+  --color-bg-elevated: oklch(
+    calc(var(--bg-l) + var(--elev-delta)) var(--elev-c) var(--hue-bg)
+  );
+  --color-accent: oklch(var(--accent-l) var(--accent-c) var(--hue-accent));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-hover: oklch(var(--accent-l-hover) var(--accent-c) var(--hue-accent));
+  --color-border: #333333;
+  --color-text: #FAFAFA;
+  --color-text-muted: rgba(250, 250, 250, 0.65);
+  --color-danger: #ff4d4d;
+  --color-danger-soft: rgba(255, 77, 77, 0.1);
+  --color-success: #2ecc71;
+  --color-success-soft: rgba(46, 204, 113, 0.14);
+  --color-online: var(--color-success);
+  --color-warning: #ffc107;
+  --color-warning-soft: rgba(255, 193, 7, 0.1);
+  --surface-glass: rgba(255, 255, 255, 0.03);
+  --hover-filter: brightness(0.9);
+  --code-bg: #1e1f29;
+  --code-fg: #f8f8f2;
+  --code-comment: #7688c9;
+  --code-keyword: #ff79c6;
+  --code-string: #f1fa8c;
+  --code-number: #bd93f9;
+  --code-function: #50fa7b;
+  --code-attr: #8be9fd;
+  --code-meta: #ffb86c;
+  --code-diff-del-bg: #ff5555;
+  --code-diff-add-bg: #50fa7b;
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --color-bg: oklch(var(--bg-l) var(--bg-c) var(--hue-bg));
+  --color-bg-elevated: oklch(
+    calc(var(--bg-l) + var(--elev-delta)) var(--elev-c) var(--hue-bg)
+  );
+  --color-accent: oklch(var(--accent-l) var(--accent-c) var(--hue-accent));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-hover: oklch(var(--accent-l-hover) var(--accent-c) var(--hue-accent));
+}
+
+.palette-preview[data-variant=light] {
+  color-scheme: light;
+  --bg-l: 0.98;
+  --bg-c: 0.0017;
+  --elev-delta: -0.1;
+  --elev-c: 0;
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --color-bg: oklch(var(--bg-l) var(--bg-c) var(--hue-bg));
+  --color-bg-elevated: oklch(
+    calc(var(--bg-l) + var(--elev-delta)) var(--elev-c) var(--hue-bg)
+  );
+  --color-accent: oklch(var(--accent-l) var(--accent-c) var(--hue-accent));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-hover: oklch(var(--accent-l-hover) var(--accent-c) var(--hue-accent));
+  --color-border: #d0d5dd;
+  --color-text: #111827;
+  --color-text-muted: #656c76;
+  --color-danger: #dc2626;
+  --color-danger-soft: rgba(220, 38, 38, 0.08);
+  --color-success: #16a34a;
+  --color-success-soft: rgba(22, 163, 74, 0.12);
+  --color-online: var(--color-success);
+  --color-warning: #a16207;
+  --color-warning-soft: rgba(161, 98, 7, 0.1);
+  --surface-glass: rgba(0, 0, 0, 0.04);
+  --hover-filter: brightness(0.96);
+  --code-bg: #f6f8fa;
+  --code-fg: #24292f;
+  --code-comment: #57606a;
+  --code-keyword: #cf222e;
+  --code-string: #0a3069;
+  --code-number: #0550ae;
+  --code-function: #6639ba;
+  --code-attr: #953800;
+  --code-meta: #8250df;
+  --code-diff-del-bg: #ffdcd7;
+  --code-diff-add-bg: #dafbe1;
+  --overlay-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --overlay-muted: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --overlay-strong: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --overlay-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --overlay-active: color-mix(in srgb, var(--color-text) 14%, transparent);
+  --overlay-border: color-mix(in srgb, var(--color-text) 20%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--color-text) 38%, transparent);
+  --color-bg: oklch(var(--bg-l) var(--bg-c) var(--hue-bg));
+  --color-bg-elevated: oklch(
+    calc(var(--bg-l) + var(--elev-delta)) var(--elev-c) var(--hue-bg)
+  );
+  --color-accent: oklch(var(--accent-l) var(--accent-c) var(--hue-accent));
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-hover: oklch(var(--accent-l-hover) var(--accent-c) var(--hue-accent));
+}
