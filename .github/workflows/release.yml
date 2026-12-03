@@ -96,6 +96,9 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          cmdline-tools-version: '11076708'
 
       - name: Setup Android NDK
         uses: nttld/setup-ndk@v1
