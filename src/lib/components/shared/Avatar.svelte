@@ -22,7 +22,7 @@
                 ? 44
                 : size === 'large'
                     ? 60
-                    : 90;
+                    : 120;
 
     $: avatarQuery = avatarUrl ? useAvatar(avatarUrl) : null;
     $: avatarData = avatarQuery ? $avatarQuery : null;
@@ -71,10 +71,11 @@
 
 <style>
 	.avatar-container {
-		--avatar-radius: 22.7%;
+		--avatar-radius: var(--radius-squircle, 22.7%);
 		position: relative;
 		overflow: hidden;
 		border-radius: var(--avatar-radius);
+		flex-shrink: 0;
 	}
 
 	.avatar {

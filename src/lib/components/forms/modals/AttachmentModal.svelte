@@ -1,50 +1,61 @@
 <script lang="ts">
-    import { createEventDispatcher, tick } from 'svelte';
-    import { uploadAttachment } from '$lib/api';
-    import type { MessageMedia } from '$lib/types/models';
-    import { X, Upload, Image, Video, Music, FileText, Plus } from 'lucide-svelte';
+    import { createEventDispatcher, tick, onMount } from 'svelte';
+    import type { PendingAttachment } from '$lib/types/models';
+    import { X, Upload, Image, Video, Music, FileText, Plus, Maximize2, Images, FolderOpen } from 'lucide-svelte';
     import Button from '$lib/components/shared/Button.svelte';
     import Modal from '$lib/components/overlays/Modal.svelte';
+    import ModalActions from '$lib/components/overlays/ModalActions.svelte';
+    import GalleryPicker from '$lib/components/media/GalleryPicker.svelte';
+    import { gallerySupported } from '$lib/utils/gallery';
     import { _, format } from 'svelte-i18n';
-    import { getServerUrl } from '$lib/config';
-    import { getMediaTitle, getMediaSubtitle } from '$lib/utils/media';
+    import { createPendingAttachment, disposePendingAttachments } from '$lib/utils/media';
+    import { ALL_PERMISSIONS, hasPermission, permissionForFile } from '$lib/utils/permissions';
 
     // Props
-    export let chatId: number;
-    export let isOpen: boolean = false;
+    export let open: boolean = false;
     export let isMobile: boolean = false;
     export let initialContent: string = '';
     export let initialFiles: File[] = [];
+    export let initialPending: PendingAttachment[] = [];
+    export let allowFullEditor: boolean = false;
+    export let allowedPermissions: number = ALL_PERMISSIONS;
 
     // Constants
-    const MAX_FILE_SIZE = 8 * 1024 * 1024;
+    const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
     // Event dispatcher
     const dispatch = createEventDispatcher<{
         close: void;
-        sent: { content: string; media: MessageMedia[] };
+        sent: { content: string; pending: PendingAttachment[] };
+        openFullEditor: { content: string; pending: PendingAttachment[] };
     }>();
 
     // State
-    let files: File[] = [];
-    let uploadedMedia: MessageMedia[] = [];
-    let uploadingFiles = new Set<number>();
+    let pending: PendingAttachment[] = [];
     let messageContent = '';
     let isDragging = false;
     let error: string | null = null;
     let hasInitialized = false;
+    let galleryAvailable = false;
+    let galleryOpen = false;
+
+    onMount(async () => {
+        galleryAvailable = await gallerySupported();
+    });
+
+    function handleGalleryFiles(event: CustomEvent<File[]>) {
+        addFiles(event.detail);
+    }
 
     // DOM refs
-    let inputElement: HTMLTextAreaElement;
+    let inputElement: HTMLTextAreaElement | undefined;
     let fileInput: HTMLInputElement;
     let selectFilesButton: HTMLButtonElement;
 
     // Event handlers
     function handleClose() {
-        if (uploadingFiles.size === 0) {
-            resetState();
-            dispatch('close');
-        }
+        resetState();
+        dispatch('close');
     }
 
     function handleFileSelect(event: Event) {
@@ -52,6 +63,7 @@
         if (target.files) {
             addFiles(Array.from(target.files));
         }
+        target.value = '';
     }
 
     function handleDragOver(event: DragEvent) {
@@ -80,22 +92,36 @@
     }
 
     function handleSend() {
-        if (uploadedMedia.length === 0 && !messageContent.trim()) {
+        if (pending.length === 0 && !messageContent.trim()) {
             error = $_('attachments.add_files_or_message');
-            return;
-        }
-
-        if (uploadingFiles.size > 0) {
-            error = $_('attachments.wait_for_upload');
             return;
         }
 
         dispatch('sent', {
             content: messageContent.trim(),
-            media: uploadedMedia
+            pending
         });
 
-        resetState();
+        pending = [];
+        messageContent = '';
+        error = null;
+        isDragging = false;
+        hasInitialized = false;
+        dispatch('close');
+    }
+
+    function handleOpenFullEditor() {
+        const attachments = pending;
+        dispatch('openFullEditor', {
+            content: messageContent.trim(),
+            pending: attachments
+        });
+
+        pending = [];
+        messageContent = '';
+        error = null;
+        isDragging = false;
+        hasInitialized = false;
         dispatch('close');
     }
 
@@ -109,56 +135,49 @@
     }
 
     function addFiles(newFiles: File[]) {
+        let rejected = false as boolean;
         const validFiles = newFiles.filter(file => {
             if (file.size > MAX_FILE_SIZE) {
-                error = $format('attachments.file_too_large', { values: { fileName: file.name, maxSize: '8MB' } });
+                error = $format('attachments.file_too_large', { values: { fileName: file.name, maxSize: '10MB' } });
+                rejected = true;
+                return false;
+            }
+            if (!hasPermission(allowedPermissions, permissionForFile(file))) {
+                error = $_('attachments.no_permission');
+                rejected = true;
                 return false;
             }
             return true;
         });
-        files = [...files, ...validFiles];
-        error = null;
-        
-        validFiles.forEach((file, index) => {
-            uploadFile(file, files.length - validFiles.length + index);
-        });
-    }
 
-    async function uploadFile(file: File, index: number) {
-        uploadingFiles.add(index);
-        error = null;
-        
-        try {
-            const response = await uploadAttachment(chatId, file);
-            if (response.data) {
-                const mediaData = response.data as unknown as MessageMedia;
-                uploadedMedia = [...uploadedMedia, mediaData];
-            }
-        } catch (err) {
-            error = $_('attachments.upload_error');
-            files = files.filter((_, i) => i !== index);
-        } finally {
-            uploadingFiles.delete(index);
+        if (validFiles.length > 0) {
+            pending = [...pending, ...validFiles.map((file) => createPendingAttachment(file))];
+            if (!rejected) error = null;
         }
     }
 
-    function removeMedia(index: number) {
-        uploadedMedia = uploadedMedia.filter((_, i) => i !== index);
-        files = files.filter((_, i) => i !== index);
-        uploadingFiles.delete(index);
+    function removeAttachment(index: number) {
+        const removed = pending.at(index);
+        if (removed) {
+            disposePendingAttachments([removed]);
+        }
+        pending = pending.filter((_, i) => i !== index);
     }
 
     function resetState() {
-        files = [];
-        uploadedMedia = [];
+        disposePendingAttachments(pending);
+        pending = [];
         messageContent = '';
         error = null;
         isDragging = false;
+        hasInitialized = false;
+        galleryOpen = false;
     }
 
-    function getFileIcon(media: MessageMedia) {
-        switch (media.type) {
+    function getFileIcon(attachment: PendingAttachment) {
+        switch (attachment.localMedia.type) {
             case 'Photo':
+            case 'Gif':
                 return Image;
             case 'Video':
                 return Video;
@@ -168,12 +187,6 @@
             default:
                 return FileText;
         }
-    }
-    
-    function getUrl(path: string): string {
-        const baseUrl = getServerUrl();
-        const cleanPath = path.startsWith('/') ? path.slice(1) : path;
-        return `${baseUrl}/${cleanPath}`;
     }
 
     function handlePasteInModal(event: ClipboardEvent) {
@@ -197,21 +210,19 @@
         }
     }
 
-    $: if (!isOpen) {
-        files = [];
-        uploadedMedia = [];
-        messageContent = '';
-        error = null;
-        isDragging = false;
-        hasInitialized = false;
+    $: if (!open) {
+        resetState();
     }
 
-    $: if (isOpen && !hasInitialized) {
+    $: if (open && !hasInitialized) {
         if (initialContent) {
             messageContent = initialContent;
         }
         if (initialFiles.length > 0) {
             addFiles(initialFiles);
+        }
+        if (initialPending.length > 0) {
+            pending = [...pending, ...initialPending];
         }
         hasInitialized = true;
         
@@ -222,11 +233,10 @@
 </script>
 
 <Modal
-    open={isOpen}
+    open={open}
     title={$_('attachments.send_attachments')}
     showClose={true}
     maxWidth="600px"
-    disabled={uploadingFiles.size > 0}
     on:close={handleClose}
 >
     <div class="attachment-modal-content" on:paste={handlePasteInModal}>
@@ -241,7 +251,7 @@
             multiple
             style="display: none;"
         />
-        {#if files.length === 0}
+        {#if pending.length === 0}
             <div class="attachment-group">
                 <div class="group-header">
                     <Upload size={18} />
@@ -256,73 +266,82 @@
                     on:dragleave={handleDragLeave}
                     on:drop={handleDrop}
                 >
+                {#if isMobile && galleryAvailable}
+                    <div class="mobile-pick-buttons">
+                        <button
+                            type="button"
+                            class="mobile-pick-button"
+                            on:click={() => (galleryOpen = true)}
+                        >
+                            <Images size={22} />
+                            <span>{$_('gallery.media')}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="mobile-pick-button"
+                            on:click={() => fileInput.click()}
+                        >
+                            <FolderOpen size={22} />
+                            <span>{$_('gallery.files')}</span>
+                        </button>
+                    </div>
+                    <p class="hint">{$format('attachments.max_file_size', { values: { size: '10MB' } })}</p>
+                {:else}
                     <Upload size={32} />
                     <p>{$_('attachments.drag_files_or')}</p>
                     <button
                         type="button"
                         class="select-files-button"
                         bind:this={selectFilesButton}
-                        on:click={() => fileInput?.click()}
+                        on:click={() => fileInput.click()}
                     >
                         {$_('attachments.select_files')}
                     </button>
-                    <p class="hint">{$format('attachments.max_file_size', { values: { size: '8MB' } })}</p>
+                    <p class="hint">{$format('attachments.max_file_size', { values: { size: '10MB' } })}</p>
+                {/if}
                 </div>
             </div>
         {/if}
 
-        {#if uploadedMedia.length > 0 || uploadingFiles.size > 0 || files.length > 0}
+        {#if pending.length > 0}
             <div class="attachment-group">
                 <div class="group-header">
                     <FileText size={18} />
-                    <span>{$format('attachments.attachments_count', { values: { count: uploadedMedia.length } })}</span>
+                    <span>{$format('attachments.attachments_count', { values: { count: pending.length } })}</span>
                 </div>
                 <div class="attachments-grid">
-                    {#each files as file, index}
-                        {@const isUploading = uploadingFiles.has(index)}
-                        {@const media = uploadedMedia[index]}
-                        <div class="attachment-item"> <!-- class:uploading={isUploading}>-->
-                            {#if media}
-                                {@const Icon = getFileIcon(media)}
-                                <div class="attachment-preview">
-                                    {#if media.type === 'Photo' && media.thumbnail_url}
-                                        <img src={getUrl(media.thumbnail_url)} alt={getMediaTitle(media)} />
-                                    {:else if media.type === 'Video' && media.thumbnail_url}
-                                        <img src={getUrl(media.thumbnail_url)} alt={getMediaTitle(media)} />
-                                    {:else}
-                                        <Icon size={24} />
-                                    {/if}
+                    {#each pending as attachment, index (attachment.id)}
+                        {@const Icon = getFileIcon(attachment)}
+                        <div class="attachment-item">
+                            <div class="attachment-preview">
+                                {#if attachment.previewUrl}
+                                    <img src={attachment.previewUrl} alt={attachment.file.name} />
+                                {:else}
+                                    <Icon size={24} />
+                                {/if}
+                            </div>
+                            <div class="attachment-info">
+                                <div class="attachment-name">{attachment.file.name}</div>
+                                <div class="attachment-meta">
+                                    {$_('attachments.will_upload_on_send')}
                                 </div>
-                                <div class="attachment-info">
-                                    <div class="attachment-name">{getMediaTitle(media)}</div>
-                                    <div class="attachment-meta">
-                                        {getMediaSubtitle(media)}
-                                    </div>
-                                </div>
-                                <button
-                                    type="button"
-                                    class="remove-button"
-                                    on:click={() => removeMedia(index)}
-                                    aria-label={$_('common.remove')}
-                                >
-                                    <X size={16} />
-                                </button>
-                            {:else if isUploading}
-                                <div class="attachment-preview">
-                                    <Upload size={24} class="spinning-icon" />
-                                </div>
-                                <div class="attachment-info">
-                                    <div class="attachment-name">{file.name}</div>
-                                    <div class="attachment-meta">{$_('common.uploading')}...</div>
-                                </div>
-                            {/if}
+                            </div>
+                            <button
+                                type="button"
+                                class="remove-button"
+                                on:click={() => removeAttachment(index)}
+                                aria-label={$_('common.remove')}
+                            >
+                                <X size={16} />
+                            </button>
                         </div>
                     {/each}
                     <div 
                         class="attachment-item add-more-card"
                         role="button"
                         tabindex="0"
-                        on:click={() => fileInput?.click()}
+                        on:click={() => fileInput.click()}
+                        on:keydown={(e) => (e.key === 'Enter' || e.key === ' ') && fileInput.click()}
                     >
                         <div class="attachment-preview">
                             <Plus size={24} />
@@ -348,20 +367,37 @@
         {/if}
     </div>
 
-    <div slot="footer" class="attachment-modal-footer">
-        <Button
-            on:click={handleClose}
-            variant="outline"
-            disabled={uploadingFiles.size > 0}
-        >
-            {$_('common.cancel')}
-        </Button>
-        <Button
-            on:click={handleSend}
-            disabled={uploadingFiles.size > 0 || (uploadedMedia.length === 0 && !messageContent.trim())}
-        >
-            {$_('common.send')}
-        </Button>
+    <GalleryPicker
+        bind:open={galleryOpen}
+        on:files={handleGalleryFiles}
+        on:close={() => (galleryOpen = false)}
+    />
+
+    <div slot="footer">
+        <ModalActions>
+            {#if allowFullEditor}
+                <Button
+                    variant="ghost"
+                    on:click={handleOpenFullEditor}
+                    ariaLabel={$_('attachments.open_full_editor')}
+                >
+                    <Maximize2 size={16} />
+                    <span class="expand-label">{$_('attachments.open_full_editor')}</span>
+                </Button>
+            {/if}
+            <Button
+                on:click={handleClose}
+                variant="outline"
+            >
+                {$_('common.cancel')}
+            </Button>
+            <Button
+                on:click={handleSend}
+                disabled={pending.length === 0 && !messageContent.trim()}
+            >
+                {$_('attachments.attach')}
+            </Button>
+        </ModalActions>
     </div>
 </Modal>
 
@@ -401,7 +437,7 @@
     }
 
     .file-upload-area {
-        border: 2px dashed var(--color-border, rgba(255, 255, 255, 0.2));
+        border: 2px dashed var(--color-border);
         border-radius: 8px;
         padding: 40px 20px;
         text-align: center;
@@ -437,6 +473,31 @@
         transform: scale(1.05);
     }
 
+    .mobile-pick-buttons {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        margin: 8px 0;
+    }
+
+    .mobile-pick-button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 16px 20px;
+        border: 1px solid var(--color-border);
+        border-radius: 10px;
+        background: var(--color-bg-elevated);
+        color: var(--color-text);
+        font-size: 14px;
+        cursor: pointer;
+    }
+
+    .mobile-pick-button:hover {
+        border-color: var(--color-accent);
+    }
+
     .attachments-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -451,7 +512,7 @@
         display: flex;
         flex-direction: column;
         gap: 8px;
-        border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
+        border: 1px solid var(--color-border);
     }
 
     .attachment-preview {
@@ -460,7 +521,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        background: rgba(0, 0, 0, 0.2);
+        background: var(--overlay-subtle);
         border-radius: 4px;
         overflow: hidden;
     }
@@ -494,7 +555,7 @@
         position: absolute;
         top: 8px;
         right: 8px;
-        background: rgba(0, 0, 0, 0.6);
+        background: var(--scrim);
         border: none;
         border-radius: 50%;
         width: 24px;
@@ -503,17 +564,12 @@
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        color: white;
+        color: var(--on-media-text);
         transition: background-color 0.2s;
     }
 
     .remove-button:hover {
-        background: rgba(0, 0, 0, 0.8);
-    }
-
-    @keyframes spin {
-        from { transform: rotate(0deg); }
-        to { transform: rotate(360deg); }
+        background: var(--scrim-strong);
     }
 
     .message-input-section {
@@ -532,7 +588,8 @@
         color: var(--color-text);
         font-size: 14px;
         outline: none;
-        transition: var(--transition);
+        transition: background-color var(--transition-fast), color var(--transition-fast),
+            border-color var(--transition-fast), box-shadow var(--transition-fast);
         min-height: 40px;
         max-height: 200px;
         resize: none;
@@ -544,23 +601,24 @@
         border-color: var(--color-accent);
     }
 
-    .attachment-modal-footer {
-        display: flex;
-        gap: 12px;
-        justify-content: flex-end;
-        width: 100%;
-    }
-
     .add-more-card {
         background: var(--color-bg-elevated);
-        border: 1px dashed var(--color-border, rgba(255, 255, 255, 0.2));
+        border: 1px dashed var(--color-border);
         cursor: pointer;
         transition: all 0.2s;
     }
 
     .add-more-card:hover {
-        background: var(--color-bg-hover);
+        background: var(--overlay-hover);
         border-color: var(--color-accent);
+    }
+
+    .expand-label {
+        margin-inline-start: 8px;
+    }
+
+    @media (max-width: 480px) {
+        .expand-label { display: none; }
     }
 
     @media (max-width: 576px) {
@@ -570,10 +628,6 @@
 
         .attachments-grid {
             grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-        }
-
-        .attachment-modal-footer {
-            flex-direction: column;
         }
     }
 </style>

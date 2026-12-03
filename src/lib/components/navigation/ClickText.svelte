@@ -2,7 +2,7 @@
     // Props
     export let disabled: boolean = false;
     export let style: string = '';
-    export let onClick: (e: MouseEvent) => void = (e) => {};
+    export let onClick: (e: MouseEvent) => void = () => {};
 </script>
 
 <button disabled={disabled} style={style} on:click={onClick}>
@@ -16,7 +16,8 @@
         background: none;
         border: none;
         cursor: pointer;
-        transition: var(--transition);
+        transition: color var(--transition-fast), background-color var(--transition-fast),
+            filter var(--transition-fast);
         margin: 10px;
         display: inline-flex;
         touch-action: manipulation;

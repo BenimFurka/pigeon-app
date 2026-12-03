@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { onMount, onDestroy, createEventDispatcher } from 'svelte';
-    import { X, Send, Paperclip, Smile, ImagePlay, Bold, Italic, Strikethrough, Code, Link2, Heading, List, ListOrdered, Quote, Check, Eye, /* , Table, Rows, Minus, Plus, Columns */ 
+    import { createEventDispatcher, onDestroy } from 'svelte';
+    import { X, Send, Paperclip, Smile, ImagePlay, Bold, Italic, Strikethrough, Code, Link2, Heading, List, ListOrdered, Quote, Eye, ListChecks, /* , Table, Rows, Minus, Plus, Columns */
     Underline, Minus, Sigma} from 'lucide-svelte';
     import { hotkeys } from '$lib/stores/hotkeys';
     
@@ -10,40 +10,64 @@
     import MessageInput from '$lib/components/layout/MessageInput.svelte';
     import Bar from '$lib/components/layout/Bar.svelte';
     
-    import AttachmentModal from '$lib/components/forms/modals/AttachmentModal.svelte';
+    import PendingAttachments from '$lib/components/shared/PendingAttachments.svelte';
+    import Modal from '$lib/components/overlays/Modal.svelte';
     import EmojiPicker from '$lib/components/media/EmojiPicker.svelte';
     import GifPicker from '$lib/components/media/GifPicker.svelte';
-    
-    import { _ } from 'svelte-i18n';
-    import type { MessageMedia, GifItem, GifMedia } from '$lib/types/models';
+
+    import { _, format } from 'svelte-i18n';
+    import type { Message, MessageMedia, GifItem, PendingAttachment } from '$lib/types/models';
+    import {
+        createPendingAttachment,
+        createPendingAttachmentFromUrl,
+        disposePendingAttachments
+    } from '$lib/utils/media';
 
     export let isOpen = false;
     export let chatId: number | null = null;
     export let chatContext: any;
     export let initialDraft = '';
+    export let initialPending: PendingAttachment[] = [];
+    export let editingMessage: Message | null = null;
 
     const dispatch = createEventDispatcher<{
-        close: { draft: string };
-        send: { content: string; attachmentIds?: number[]; media?: MessageMedia[] };
+        close: { draft: string; pending: PendingAttachment[] };
+        send: { content: string; attachmentIds?: number[]; media?: MessageMedia[]; pending?: PendingAttachment[] };
+        saveEdit: { messageId: number; content: string };
     }>();
 
-    let editorComponent: CodeMirrorEditor;
+    const MAX_FILE_SIZE = 10 * 1024 * 1024;
+
+    let editorComponent: CodeMirrorEditor | undefined;
     let rightMessageInputComponent: any;
     let currentDraft = initialDraft;
-    
+
     // Modal states
-    let attachmentModalOpen = false;
     let emojiPickerOpen = false;
     let gifDropdownOpen = false;
     let emojiButtonRef: HTMLButtonElement;
     let gifButtonRef: HTMLButtonElement;
-    let pastedText = '';
-    let pastedFiles: File[] = [];
+    let fileInput: HTMLInputElement;
+    let attachmentError: string | null = null;
+    let pendingAttachments: PendingAttachment[] = [];
 
     // Computed values
+    $: isEditMode = editingMessage != null;
     $: sendKeyBinding = $hotkeys.send_message_full_editor;
     $: sendKeyHint = formatSendKeyHint(sendKeyBinding);
     $: placeholderText = $_('full_editor.placeholder').replace('Ctrl+Enter', sendKeyHint);
+
+    $: mentionItems = (() => {
+        const members = chatContext?.chat?.members ?? [];
+        const fromMembers = members
+            .filter((m: any) => m?.username)
+            .map((m: any) => ({ userId: m.user_id, username: m.username, name: m.name ?? null, avatarUrl: m.avatar_url ?? null }));
+        if (fromMembers.length > 0) return fromMembers;
+        const other = chatContext?.selectedChat?.other_user;
+        return other?.username
+            ? [{ userId: other.id, username: other.username, name: other.name ?? null, avatarUrl: other.avatar_url ?? null }]
+            : [];
+    })();
 
     function formatSendKeyHint(binding: any): string {
         if (!binding) return 'Ctrl+Enter';
@@ -70,6 +94,7 @@
     function toggleUnderline() { editorComponent?.insertUnderline(); }
     function insertHorizontalRule() { editorComponent?.insertBlockPrefix('\n-----\n'); }
     function insertInlineMath() { editorComponent?.insertMarkdownSyntax('$'); }
+    function insertTaskItem() { editorComponent?.insertBlockPrefix('- [ ] '); }
     
     // Tables
     // function insertTableHere() { editorComponent?.insertTableAtCursor(); }
@@ -78,38 +103,33 @@
     // function addColumn() { editorComponent?.addTableColumnAtCursor(); }
     // function removeColumn() { editorComponent?.removeTableColumnAtCursor(); }
 
-    // Keys
-    function handleKeyDown(event: KeyboardEvent) {
-        if (event.key === 'Escape' && isOpen) {
-            const isModalOpen = document.querySelector('.modal-backdrop, .attachment-modal, .media-viewer-backdrop');
-            if (!isModalOpen) {
-                event.preventDefault();
-                handleClose();
-            }
-        }
-    }
-
-    onMount(() => {
-        window.addEventListener('keydown', handleKeyDown);
-    });
-
-    onDestroy(() => {
-        window.removeEventListener('keydown', handleKeyDown);
-    });
-
     // Actions
     function handleClose() {
         const finalDraft = editorComponent?.getEditorMarkdown() ?? currentDraft;
-        dispatch('close', { draft: finalDraft });
+        dispatch('close', { draft: finalDraft, pending: pendingAttachments });
+        pendingAttachments = [];
     }
 
     function handleSend() {
-        const content = editorComponent?.getEditorMarkdown() ?? '';
-        if (!content.trim()) return;
-        
-        dispatch('send', { content: content.trim() });
+        const content = (editorComponent?.getEditorMarkdown() ?? '').trim();
+
+        if (isEditMode) {
+            if (!content || !editingMessage) return;
+            dispatch('saveEdit', { messageId: editingMessage.id, content });
+            editorComponent?.clearEditor();
+            currentDraft = '';
+            return;
+        }
+
+        if (!content && pendingAttachments.length === 0) return;
+
+        dispatch('send', {
+            content,
+            pending: pendingAttachments.length ? pendingAttachments : undefined,
+        });
         editorComponent?.clearEditor();
         currentDraft = '';
+        pendingAttachments = [];
     }
 
     function handleEditorChange(event: CustomEvent<{ markdown: string }>) {
@@ -120,19 +140,55 @@
         handleSend();
     }
 
-    function handleAttachmentSent(event: CustomEvent<{ content: string; media: MessageMedia[] }>) {
-        const { content, media } = event.detail;
-        const current = editorComponent?.getEditorMarkdown() ?? '';
-        const newDraft = current ? `${current}\n\n${content}` : content;
-        editorComponent?.setEditorMarkdown(newDraft);
-        attachmentModalOpen = false;
-        pastedText = '';
-        pastedFiles = [];
+    function handleFileSelect(event: Event) {
+        const target = event.target as HTMLInputElement;
+        if (target.files?.length) {
+            addFiles(Array.from(target.files));
+        }
+        target.value = '';
     }
 
-    function handleGifSelected(event: CustomEvent<{ gif: GifItem; media: GifMedia }>) {
-        dispatch('send', { content: '', media: [event.detail.media] });
+    function addFiles(files: File[]) {
+        const validFiles = files.filter((file) => {
+            if (file.size > MAX_FILE_SIZE) {
+                attachmentError = $format('attachments.file_too_large', { values: { fileName: file.name, maxSize: '10MB' } });
+                return false;
+            }
+            return true;
+        });
+
+        if (validFiles.length > 0) {
+            pendingAttachments = [...pendingAttachments, ...validFiles.map((file) => createPendingAttachment(file))];
+            attachmentError = null;
+        }
+    }
+
+    function handleRemovePending(event: CustomEvent<{ id: string }>) {
+        const removed = pendingAttachments.find((a) => a.id === event.detail.id);
+        if (removed) disposePendingAttachments([removed]);
+        pendingAttachments = pendingAttachments.filter((a) => a.id !== event.detail.id);
+    }
+
+    async function handleGifSelected(event: CustomEvent<{ gif: GifItem }>) {
         gifDropdownOpen = false;
+        const { gif } = event.detail;
+        try {
+            const attachment = await createPendingAttachmentFromUrl(
+                gif.url,
+                `gif-${gif.id}.gif`,
+                'image/gif'
+            );
+            if (attachment.file.size > MAX_FILE_SIZE) {
+                disposePendingAttachments([attachment]);
+                attachmentError = $format('attachments.file_too_large', { values: { fileName: attachment.file.name, maxSize: '10MB' } });
+                return;
+            }
+            pendingAttachments = [...pendingAttachments, attachment];
+            attachmentError = null;
+        } catch (err) {
+            console.error('[FullMessageEditor] Failed to load GIF:', err);
+            attachmentError = $_('full_editor.gif_load_error');
+        }
     }
 
     function handleEmojiSelect(event: CustomEvent<{ emoji: string }>) {
@@ -146,14 +202,32 @@
     $: if (isOpen && editorComponent && initialDraft) {
         editorComponent.setEditorMarkdown(initialDraft);
     }
+    $: if (isOpen && initialPending.length > 0) {
+        pendingAttachments = [...pendingAttachments, ...initialPending];
+        initialPending = [];
+    }
+
+    onDestroy(() => {
+        if (pendingAttachments.length > 0) {
+            disposePendingAttachments(pendingAttachments);
+            pendingAttachments = [];
+        }
+    });
 </script>
 
 {#if isOpen}
-    <div class="full-editor-overlay">
+    <Modal
+        open={isOpen}
+        variant="bare"
+        ariaLabel={$_('full_editor.title')}
+        closeOnBackdrop={false}
+        on:close={handleClose}
+    >
+        <div class="full-editor-overlay">
         <div class="full-editor-container">
             <div class="editor-pane">
                 <div class="editor-header">
-                    <h3>{$_('full_editor.title')}</h3>
+                    <h3>{isEditMode ? $_('full_editor.edit_title') : $_('full_editor.title')}</h3>
                     <div class="editor-actions">
                         <button 
                             class="icon-btn" 
@@ -200,6 +274,9 @@
                     <button class="tool-btn" on:click={insertOrderedList} title={$_('full_editor.ordered_list')}>
                         <ListOrdered size={16} />
                     </button>
+                    <button class="tool-btn" on:click={insertTaskItem} title={$_('full_editor.task_list')}>
+                        <ListChecks size={16} />
+                    </button>
                     <button class="tool-btn" on:click={insertLink} title={$_('full_editor.link')}>
                         <Link2 size={16} />
                     </button>
@@ -212,22 +289,22 @@
 
                     <!-- 
                     <span class="toolbar-divider"></span>
-                    <button class="tool-btn" on:click={insertTableHere} title={$_('full_editor.insert_table', { default: 'Insert table' })}>
+                    <button class="tool-btn" on:click={insertTableHere} title={$_('full_editor.insert_table')}>
                         <Table size={16} />
                     </button>
-                    <button class="tool-btn" on:click={addRow} title={$_('full_editor.add_row', { default: 'Add row' })}>
+                    <button class="tool-btn" on:click={addRow} title={$_('full_editor.add_row')}>
                         <Rows size={16} />
                         <Plus size={10} class="sub-icon" />
                     </button>
-                    <button class="tool-btn" on:click={removeRow} title={$_('full_editor.remove_row', { default: 'Remove row' })}>
+                    <button class="tool-btn" on:click={removeRow} title={$_('full_editor.remove_row')}>
                         <Rows size={16} />
                         <Minus size={10} class="sub-icon" />
                     </button>
-                    <button class="tool-btn" on:click={addColumn} title={$_('full_editor.add_column', { default: 'Add column' })}>
+                    <button class="tool-btn" on:click={addColumn} title={$_('full_editor.add_column')}>
                         <Columns size={16} />
                         <Plus size={10} class="sub-icon" />
                     </button>
-                    <button class="tool-btn" on:click={removeColumn} title={$_('full_editor.remove_column', { default: 'Remove column' })}>
+                    <button class="tool-btn" on:click={removeColumn} title={$_('full_editor.remove_column')}>
                         <Columns size={16} />
                         <Minus size={10} class="sub-icon" />
                     </button>
@@ -241,20 +318,42 @@
                         variant="full"
                         initialValue={initialDraft}
                         placeholder={placeholderText}
+                        mentionCandidatesProp={mentionItems}
                         on:change={handleEditorChange}
                         on:submit={handleEditorSubmit}
                     />
                 </div>
 
+                {#if !isEditMode}
+                <PendingAttachments
+                    attachments={pendingAttachments}
+                    on:remove={handleRemovePending}
+                />
+                {/if}
+
+                {#if attachmentError}
+                    <div class="attachment-error">{attachmentError}</div>
+                {/if}
+
                 <div class="editor-toolbar">
                     <div class="toolbar-left">
-                        <button 
-                            class="icon-btn" 
-                            on:click={() => attachmentModalOpen = true}
+                        {#if !isEditMode}
+                        <input
+                            type="file"
+                            multiple
+                            class="file-input"
+                            bind:this={fileInput}
+                            on:change={handleFileSelect}
+                        />
+                        <button
+                            class="icon-btn"
+                            on:click={() => fileInput.click()}
                             title={$_('message_input.attach_file')}
+                            aria-label={$_('message_input.attach_file')}
                         >
                             <Paperclip size={20} />
                         </button>
+                        {/if}
                         
                         <div class="relative-wrapper">
                             <button 
@@ -266,7 +365,7 @@
                                 <Smile size={20} />
                             </button>
                             <EmojiPicker
-                                isOpen={emojiPickerOpen}
+                                open={emojiPickerOpen}
                                 isMobile={chatContext?.isMobile ?? false}
                                 triggerButton={emojiButtonRef}
                                 on:close={() => emojiPickerOpen = false}
@@ -274,9 +373,10 @@
                             />
                         </div>
 
+                        {#if !isEditMode}
                         <div class="relative-wrapper">
-                            <button 
-                                class="icon-btn" 
+                            <button
+                                class="icon-btn"
                                 bind:this={gifButtonRef}
                                 on:click={() => gifDropdownOpen = !gifDropdownOpen}
                                 title={$_('message_input.select_gif')}
@@ -285,24 +385,26 @@
                             </button>
                             {#if chatId}
                                 <GifPicker
-                                    isOpen={gifDropdownOpen}
+                                    open={gifDropdownOpen}
                                     isMobile={chatContext?.isMobile ?? false}
                                     triggerButton={gifButtonRef}
+                                    mode="attach"
                                     on:close={() => gifDropdownOpen = false}
                                     on:selected={handleGifSelected}
                                 />
                             {/if}
                         </div>
+                        {/if}
                     </div>
 
-                    <button 
-                        class="send-btn" 
+                    <button
+                        class="send-btn"
                         on:click={handleSend}
-                        disabled={!currentDraft?.trim()}
+                        disabled={isEditMode ? !currentDraft.trim() : (!currentDraft.trim() && pendingAttachments.length === 0)}
                         title={sendKeyHint}
                     >
                         <Send size={18} />
-                        <span>{$_('full_editor.send')}</span>
+                        <span>{isEditMode ? $_('full_editor.save') : $_('full_editor.send')}</span>
                     </button>
                 </div>
             </div>
@@ -315,8 +417,9 @@
                     />
                 </Bar>        
                 <div class="chat-messages-wrapper">
-                    <MessageList 
+                    <MessageList
                         chatContext={chatContext}
+                        menuContext="full-editor"
                     />
                 </div>
 
@@ -331,35 +434,14 @@
             </div>
 
         </div>
-
-        {#if chatId}
-            <AttachmentModal
-                chatId={chatId}
-                isOpen={attachmentModalOpen}
-                isMobile={chatContext?.isMobile ?? false}
-                initialContent={pastedText}
-                initialFiles={pastedFiles}
-                on:close={() => {
-                    attachmentModalOpen = false;
-                    pastedText = '';
-                    pastedFiles = [];
-                }}
-                on:sent={handleAttachmentSent}
-            />
-        {/if}
     </div>
+    </Modal>
 {/if}
 
 <style>
     .full-editor-overlay {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100vw;
-        height: 100vh;
-        background: rgba(0, 0, 0, 0.6);
-        backdrop-filter: blur(4px);
-        z-index: 1000;
+        width: 100%;
+        height: 100%;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -368,15 +450,14 @@
     }
 
     .full-editor-container {
-        width: 100vw;
-        height: 100vh;
-        max-width: 100vw;
+        width: 100%;
+        height: 100%;
+        max-width: 100%;
         background: var(--color-bg);
         border-radius: 0;
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
         display: flex;
         overflow: hidden;
-        border: none; 
+        border: none;
     }
 
     .editor-pane {
@@ -464,6 +545,16 @@
         gap: 12px;
     }
 
+    .file-input {
+        display: none;
+    }
+
+    .attachment-error {
+        padding: 0 16px 10px 16px;
+        font-size: 0.8rem;
+        color: var(--color-danger);
+    }
+
     .toolbar-left {
         display: flex;
         gap: 4px;
@@ -545,13 +636,12 @@
     @media (max-width: 900px) {
         .full-editor-overlay {
             padding: 0;
-            backdrop-filter: none;
             background: var(--color-bg);
         }
 
         .full-editor-container {
-            height: 100vh;
-            max-width: 100vw;
+            height: 100%;
+            max-width: 100%;
             border-radius: 0;
             border: none;
         }

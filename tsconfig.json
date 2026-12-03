@@ -12,12 +12,14 @@
 		"module": "preserve",
 		"moduleResolution": "bundler",
 		"verbatimModuleSyntax": false,
-		"types": ["@types/node"]
+		"types": ["@types/node", "vite/client"]
 	},
 	"include": [
 		"src/**/*.ts",
 		"src/**/*.svelte",
 		"src/**/*.d.ts",
-		"src/@types/**/*.d.ts"
+		"src/@types/**/*.d.ts",
+		"vite.config.ts",
+		"svelte.config.js"
 	]
 }

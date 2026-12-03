@@ -6,7 +6,7 @@ export type PresenceRecord = {
     updatedAt: string;
 };
 
-type PresenceState = Record<number, PresenceRecord>;
+type PresenceState = Partial<Record<number, PresenceRecord>>;
 
 const { subscribe, set, update } = writable<PresenceState>({});
 

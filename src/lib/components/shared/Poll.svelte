@@ -1,8 +1,6 @@
 <script lang="ts">
     import type { Poll, PollOption } from '$lib/types/models';
-    import { createEventDispatcher, onDestroy } from 'svelte';
-    import { formatMessageTime } from '$lib/datetime';
-    import { format } from 'svelte-i18n';
+    import { createEventDispatcher } from 'svelte';
     import { _ } from 'svelte-i18n';
     import { wsService } from '$lib/ws-service';
     import type { VotePollMessage } from '$lib/types/websocket';
@@ -47,25 +45,31 @@
         if (!pollData) {
             displayPoll = poll;
             displayOptions = options;
-            displayTotalVotes = options.reduce((sum, opt) => sum + (opt.votes_count || 0), 0);
+            if (poll.allows_multiple && poll.total_voters !== undefined && poll.total_voters !== null) {
+                displayTotalVotes = poll.total_voters;
+            } else {
+                displayTotalVotes = options.reduce((sum, opt) => sum + (opt.votes_count || 0), 0);
+            }
             displayHasVoted = hasVoted;
             selectedOptions = selectedOptions.length > 0 ? selectedOptions : [];
             displayShowResults = hasVoted || poll.is_closed;
             return;
         }
-        
+
         const storeHasVoted = currentUserId ? polls.hasUserVoted(messageId, currentUserId) : false;
         const dataId = `${pollData.poll.id || messageId}-${pollData.options.map((o: any) => `${o.id}:${o.votes_count}`).join(',')}-${storeHasVoted}`;
-        
+
         if (dataId === lastPollDataId) return;
         lastPollDataId = dataId;
-        
-        console.log(`[${messageId} ${pollData.poll.id}] pollData updated`);
-        
+
         displayPoll = pollData.poll;
         displayOptions = pollData.options;
-        displayTotalVotes = displayOptions.reduce((sum, opt) => sum + (opt.votes_count || 0), 0);
-        
+        if (displayPoll.allows_multiple && displayPoll.total_voters !== undefined && displayPoll.total_voters !== null) {
+            displayTotalVotes = displayPoll.total_voters;
+        } else {
+            displayTotalVotes = displayOptions.reduce((sum, opt) => sum + (opt.votes_count || 0), 0);
+        }
+
         if (currentUserId) {
             displayHasVoted = storeHasVoted;
             if (storeHasVoted || !hasLocalSelection) {
@@ -78,9 +82,7 @@
         }
     }
 
-    $: timeStr = formatMessageTime(displayPoll.created_at, $format);
     $: pollTags = getPollTags();
-    $: maxVotes = Math.max(...displayOptions.map(opt => opt.votes_count || 0), 1);
 
     function getPollTags(): string[] {
         const tags = [];
@@ -137,7 +139,7 @@
         dispatch('showResults');
     }
 
-    function getOptionIcon(option: PollOption, isSelected: boolean): string {
+    function getOptionIcon(option: PollOption, isSelected: boolean): 'circle' | 'check' | 'x' | 'selected' {
         if (displayPoll.is_quiz && displayHasVoted) {
             if (option.is_correct === true) return 'check';
             if (option.is_correct === false && isSelected) return 'x';
@@ -156,7 +158,7 @@
         return Boolean(!displayPoll.anonymous && displayShowResults && option.voters && option.voters.length > 0);
     }
 
-    onDestroy(() => console.log(`[${messageId}] destroyed`));
+
 </script>
 
 <div class="poll-container">
@@ -251,7 +253,7 @@
 
 <style lang="scss">
     .poll-container {
-        background: var(--bubble-bg, rgba(255, 255, 255, 0.06));
+        background: var(--bubble-card-bg, var(--overlay-subtle));
         border-radius: 15px;
         max-width: 100%;
         width: 100%;
@@ -262,7 +264,7 @@
         font-size: 1.1em;
         margin-bottom: 12px;
         line-height: 1.3;
-        color: var(--color-text-button);
+        color: var(--bubble-fg, var(--color-text));
         padding: 12px 12px 0 12px;
     }
 
@@ -270,7 +272,7 @@
         display: flex;
         flex-direction: column;
         margin-bottom: 8px;
-        color: var(--color-text-button);
+        color: var(--bubble-fg, var(--color-text));
         padding: 0;
         border-radius: 0;
     }
@@ -281,7 +283,7 @@
         padding: 10px 10px;
         background: transparent;
         margin: 4px auto;
-        color: var(--color-text-button);
+        color: var(--bubble-fg, var(--color-text));
         border-radius: 8px;
         cursor: pointer;
         transition: background-color 0.2s ease, transform 0.1s ease;
@@ -294,12 +296,12 @@
     }
 
     .poll-option:hover:not(.disabled) {
-        background: rgba(255, 255, 255, 0.08);
+        background: var(--bubble-chip-bg-hover, var(--overlay-hover));
         transform: translateY(-1px);
     }
 
     .poll-option.selected {
-        background: rgba(255, 255, 255, 0.12);
+        background: var(--bubble-chip-bg, var(--overlay-active));
     }
 
     .poll-option.disabled {
@@ -309,7 +311,7 @@
 
     .option-divider {
         height: 1px;
-        background: rgba(255, 255, 255, 0.12);
+        background: var(--bubble-chip-border, var(--overlay-active));
         margin: 0 12px;
     }
 
@@ -322,7 +324,7 @@
     .result-percentage {
         font-weight: 400;
         font-size: 1rem;
-        color: var(--color-button-text)
+        color: var(--bubble-fg, var(--color-text))
     }
 
     .option-text-truncated {
@@ -335,7 +337,7 @@
     .vote-count-badge {
         font-size: 0.85em;
         opacity: 0.7;
-        background: rgba(255, 255, 255, 0.1);
+        background: var(--bubble-chip-bg, var(--overlay-muted));
         padding: 2px 8px;
         border-radius: 20px;
         margin-left: auto;
@@ -348,22 +350,16 @@
         width: 100%;
     }
 
-    .result-icon {
-        flex-shrink: 0;
-        display: inline-flex;
-        align-items: center;
-    }
-
     .vote-bar-wrapper {
         flex: 1;
-        background: rgba(255, 255, 255, 0.1);
+        background: var(--bubble-chip-bg, var(--overlay-muted));
         border-radius: 20px;
         height: 4px;
         overflow: hidden;
     }
 
     .vote-bar {
-        background: var(--color-button-text);
+        background: var(--bubble-fg, var(--color-button-text));
         height: 100%;
         border-radius: 20px;
         transition: width 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1);
@@ -387,7 +383,7 @@
     }
 
     .voter {
-        background: rgba(255, 255, 255, 0.1);
+        background: var(--bubble-chip-bg, var(--overlay-muted));
         padding: 2px 6px;
         border-radius: 20px;
     }
@@ -403,7 +399,7 @@
         gap: 12px;
         margin-top: 8px;
         padding: 8px 12px 12px 12px;
-        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        border-top: 1px solid var(--bubble-chip-border, var(--overlay-border));
     }
 
     .poll-info {
@@ -427,7 +423,7 @@
     }
 
     .poll-tag {
-        background: rgba(255, 255, 255, 0.1);
+        background: var(--bubble-chip-bg, var(--overlay-muted));
         padding: 2px 8px;
         border-radius: 20px;
         font-size: 0.7em;
@@ -436,8 +432,8 @@
 
     .results-button,
     .vote-button {
-        background: var(--color-accent);
-        color: white;
+        background: var(--bubble-control-bg, var(--color-accent));
+        color: var(--bubble-control-fg, var(--color-button-text));
         border: none;
         padding: 6px 14px;
         border-radius: 30px;
@@ -449,7 +445,7 @@
 
     .results-button:hover,
     .vote-button:hover {
-        background: var(--color-accent-hover);
+        filter: var(--hover-filter);
         transform: translateY(-1px);
     }
 
@@ -460,8 +456,8 @@
         font-size: 0.85em;
         line-height: 1.4;
         backdrop-filter: blur(2px);
-        background-color: rgba(255, 255, 255, 0.08);
-        border-left: 3px solid rgba(255, 255, 255, 0.16);
+        background-color: var(--bubble-chip-bg-hover, var(--overlay-hover));
+        border-left: 3px solid var(--bubble-chip-border, var(--overlay-border));
     }
 
     @media (max-width: 480px) {

@@ -1,16 +1,22 @@
 <script lang="ts">
+    import { createEventDispatcher } from 'svelte';
     import { Plus, Trash2 } from 'lucide-svelte';
     import Button from '$lib/components/shared/Button.svelte';
     import Modal from '$lib/components/overlays/Modal.svelte';
+    import ModalActions from '$lib/components/overlays/ModalActions.svelte';
     import Textarea from '$lib/components/shared/Textarea.svelte';
     import type { PollOption } from '$lib/types/models';
     import { _ } from 'svelte-i18n';
     import PollOptionIcon from '$lib/components/icons/PollOptionIcon.svelte';
 
     // Props
-    export let isOpen: boolean = false;
-    export let onClose: () => void;
-    export let onCreate: (poll: any) => void;
+    export let open: boolean = false;
+
+    // Event dispatcher
+    const dispatch = createEventDispatcher<{
+        close: void;
+        create: { poll: unknown };
+    }>();
 
     // State
     let question = '';
@@ -25,7 +31,7 @@
     // Event handlers
     function handleCreate() {
         const validOptions = options.filter(opt => opt.trim().length > 0);
-        
+
         if (!question.trim()) return;
         if (validOptions.length < 2) return;
 
@@ -52,14 +58,14 @@
             user_voted_options: []
         };
 
-        onCreate(pollData);
+        dispatch('create', { poll: pollData });
         resetForm();
-        onClose();
+        dispatch('close');
     }
 
     function handleClose() {
         resetForm();
-        onClose();
+        dispatch('close');
     }
 
     // Utility functions
@@ -99,15 +105,15 @@
 </script>
 
 <Modal
-    open={isOpen}
+    open={open}
     title={$_('poll.create_poll')}
     showClose={true}
     maxWidth="500px"
     on:close={handleClose}
 >
-    <div class="poll-creator">
-        <div class="poll-group">
-            <div class="group-header">
+    <div class="modal-content">
+        <div class="modal-group">
+            <div class="modal-group-header">
                 <span>{$_('poll.basic_settings')}</span>
             </div>
             <div class="form-group">
@@ -116,14 +122,14 @@
                     id="question"
                     bind:value={question}
                     placeholder={$_('poll.question_placeholder')}
-                    rows="1"
-                    class="question-input"
+                    rows={1}
+                    className="question-input"
                 />
             </div>
         </div>
 
-        <div class="poll-group">
-            <div class="group-header">
+        <div class="modal-group">
+            <div class="modal-group-header">
                 <span>{$_('poll.options')}</span>
             </div>
                         <div class="options-list">
@@ -150,7 +156,7 @@
                             bind:value={option}
                             placeholder={$_('poll.option_placeholder', { values: { number: index + 1 } })}
                             class="option-input"
-                            on:input={(e) => updateOption(index, e.currentTarget?.value || '')}
+                            on:input={(e) => updateOption(index, e.currentTarget.value || '')}
                         />
                         
                         {#if options.length > 2}
@@ -178,8 +184,8 @@
             </div>
         </div>
 
-        <div class="poll-group">
-            <div class="group-header">
+        <div class="modal-group">
+            <div class="modal-group-header">
                 <span>{$_('poll.poll_settings')}</span>
             </div>
             <div class="form-group">
@@ -230,25 +236,25 @@
         </div>
 
         {#if isQuiz}
-            <div class="poll-group">
-                <div class="group-header">
+            <div class="modal-group">
+                <div class="modal-group-header">
                     <span>{$_('poll.quiz_settings')}</span>
                 </div>
                 <div class="form-group">
                     <label for="explanation">{$_('poll.explanation')}</label>
-                    <textarea
+                    <Textarea
                         id="explanation"
                         bind:value={explanation}
                         placeholder={$_('poll.explanation_placeholder')}
-                        rows="2"
-                        class="explanation-input"
+                        rows={2}
                     />
                 </div>
             </div>
         {/if}
     </div>
 
-    <div slot="footer" class="poll-creator-footer">
+    <div slot="footer">
+        <ModalActions>
         <Button
             on:click={handleClose}
             variant="outline"
@@ -261,57 +267,16 @@
         >
             {$_('poll.create')}
         </Button>
+        </ModalActions>
     </div>
 </Modal>
 
 <style lang="scss">
-    @import '../../../../styles/components/modal';
+    .modal-group .form-group {
+        margin-bottom: 12px;
 
-    .poll-creator {
-        @extend .modal-content;
-    }
-
-    .poll-group {
-        @extend .modal-group;
-    }
-
-    .group-header {
-        @extend .modal-group-header;
-    }
-
-    .form-group {
-        @extend .form-group;
-    }
-
-    .options-list {
-        @extend .options-list;
-    }
-
-    .option-item {
-        @extend .option-item;
-    }
-
-    .option-icon-wrapper {
-        @extend .option-icon-wrapper;
-    }
-
-    .option-input {
-        @extend .option-input;
-    }
-
-    .remove-option {
-        @extend .remove-option;
-    }
-
-    .add-option {
-        @extend .add-option;
-    }
-
-    .checkbox-label {
-        @extend .checkbox-label;
-    }
-
-    .poll-creator-footer {
-        @extend .modal-footer;
+        &:last-child {
+            margin-bottom: 0;
+        }
     }
 </style>

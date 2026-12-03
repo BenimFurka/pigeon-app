@@ -1,4 +1,13 @@
 {
+  "_meta": {
+    "language": "ru",
+    "name": "Русский"
+  },
+  "bottom_nav": {
+    "label": "Основная навигация",
+    "chats": "Чаты",
+    "settings": "Настройки"
+  },
   "settings": {
     "title": "Настройки",
     "nav": {
@@ -6,8 +15,58 @@
       "appearance": "Внешний вид",
       "hotkeys": "Горячие клавиши",
       "notifications": "Уведомления",
-      "experimental": "Экспериментальное",
+      "media": "Медиа",
+      "privacy": "Приватность",
+      "developer": "Разработческое",
       "config": "Конфигурация"
+    },
+    "privacy": {
+      "sectionTitle": "Приватность",
+      "loading": "Загрузка настроек приватности...",
+      "loadError": "Не удалось загрузить настройки приватности",
+      "modeEveryone": "Все",
+      "modeNobody": "Никто",
+      "actions": {
+        "avatar": {
+          "title": "Видеть моё фото",
+          "hint": "Кто может видеть ваше фото профиля"
+        },
+        "bio": {
+          "title": "Видеть моё описание",
+          "hint": "Кто может читать текст «О себе»"
+        },
+        "last_seen": {
+          "title": "Видеть, когда я в сети",
+          "hint": "Кто может видеть ваш статус онлайн и время последнего визита"
+        },
+        "send_message": {
+          "title": "Писать мне",
+          "hint": "Кто может начать с вами личную переписку"
+        },
+        "add_to_group": {
+          "title": "Добавлять меня в группы",
+          "hint": "Кто может добавлять вас в групповые чаты"
+        }
+      },
+      "exceptions": {
+        "title": "Исключения",
+        "empty": "Нет исключений",
+        "add": "Добавить",
+        "searchPlaceholder": "Поиск пользователя...",
+        "decisionAllow": "Всегда разрешать",
+        "decisionDeny": "Всегда запрещать",
+        "remove": "Удалить исключение"
+      },
+      "blockedSettings": {
+        "title": "Что видят заблокированные",
+        "hint": "Заблокированные никогда не смогут писать вам и добавлять вас в группы.",
+        "avatar": "Аватар",
+        "bio": "Описание",
+        "last_seen": "Последний визит"
+      },
+      "blockedTitle": "Заблокированные",
+      "blockedEmpty": "Вы никого не заблокировали",
+      "unblock": "Разблокировать"
     },
     "profile": {
       "sectionTitle": "Профиль",
@@ -16,6 +75,8 @@
       "nameLabel": "Имя",
       "namePlaceholder": "Ваше имя",
       "usernameLabel": "Имя пользователя",
+      "usernamePlaceholder": "username (3-32 символа: буквы, цифры, _)",
+      "usernameInvalid": "Юзернейм: 3-32 символа, только латиница, цифры и _",
       "bioLabel": "О себе",
       "bioPlaceholder": "Расскажите о себе",
       "saving": "Сохранение...",
@@ -25,17 +86,69 @@
       "avatarError": "Не удалось загрузить аватар",
       "avatar": "Аватар",
       "information": "Информация",
-      "account": "Аккаунт"
+      "account": "Аккаунт",
+      "unavailable": "Профиль недоступен"
     },
     "appearance": {
       "sectionTitle": "Внешний вид",
-      "themeTitle": "Тема интерфейса",
-      "themeCurrentDark": "Текущая тема: Тёмная",
-      "themeCurrentLight": "Текущая тема: Светлая",
-      "toggle": "Переключить",
       "accentTitle": "Акцентный цвет",
       "accentHint": "Оттенок (hue) акцентной палитры. Остальные цвета интерфейса строятся от него.",
-      "accentReset": "Сбросить"
+      "accentReset": "Сбросить",
+      "accentSliders": "Ползунки цвета акцента",
+      "bgHueTitle": "Оттенок фона",
+      "bgHueHint": "Настраивает тон цвета фона",
+      "bgLinkTitle": "Связать акцент с фоном",
+      "bgLinkHint": "Фон берёт оттенок акцентного цвета - палитра выглядит цельной",
+      "bgLinkHintPure": "При чистом фоне оттенок фона не настраивается - акцент остаётся единственным источником цвета",
+      "bgSliders": "Ползунки цвета фона",
+      "ownBubbleTitle": "Свои сообщения",
+      "ownBubbleHint": "Акцентная заливка для своих сообщений",
+      "otherBubbleTitle": "Чужие сообщения",
+      "otherBubbleHint": "Акцентная заливка для чужих сообщений",
+      "pinnedNotice": "Токены темы привязаны к сохранённой теме.",
+      "paletteReset": "Сбросить палитру",
+      "openThemes": "Темы, импорт и экспорт",
+      "variantDark": "Тёмная",
+      "variantLight": "Светлая",
+      "variantTitle": "Тема",
+      "variantDarkHint": "Тёмный интерфейс",
+      "variantLightHint": "Светлый интерфейс",
+      "modifiersTitle": "Модификаторы",
+      "modOled": "Чёрный OLED",
+      "modDim": "Приглушённая",
+      "modContrast": "Высокий контраст",
+      "modOledHint": "Чисто чёрный фон для OLED-экранов",
+      "modDimHint": "Мягкие цвета, легче для глаз",
+      "modContrastHint": "Более сильный контраст для читаемости",
+      "themes": {
+        "title": "Темы",
+        "bundledTitle": "Встроенные",
+        "savedTitle": "Сохранённые",
+        "savedEmpty": "Пока нет сохранённых тем",
+        "applied": "Тема «{name}» применена",
+        "share": "Поделиться",
+        "importShort": "Импорт"
+      },
+      "removeTheme": "Удалить тему {name}",
+      "themeName": "Название темы",
+      "saveToLibrary": "Сохранить в библиотеку",
+      "exportFile": "Экспорт в файл",
+      "exportClipboard": "Скопировать в буфер",
+      "importClipboard": "Импорт из буфера",
+      "exportPalette": "Экспортировать только палитру",
+      "exported": "Тема экспортирована",
+      "paletteExported": "Палитра скопирована",
+      "copied": "Скопировано в буфер обмена",
+      "clipboardFailed": "Не удалось получить доступ к буферу обмена",
+      "importFailed": "Импорт не удался: {reason}",
+      "importedWithNotes": "Импортировано с замечаниями: {note}",
+      "imported": "Тема импортирована",
+      "saved": "Тема «{name}» сохранена",
+      "libraryFull": "Библиотека тем заполнена (максимум {max})",
+      "removed": "Тема удалена",
+      "lightness": "Светлота",
+      "chroma": "Насыщенность",
+      "hue": "Оттенок"
     },
     "hotkeys": {
       "sectionTitle": "Горячие клавиши",
@@ -45,7 +158,8 @@
       "send_message": "Отправить сообщение",
       "pressKey": "Нажмите клавишу…",
       "reset": "Сбросить по умолчанию",
-      "send_message_full_editor": "Отправка в полном редакторе"
+      "send_message_full_editor": "Отправка в полном редакторе",
+      "focus_search": "Фокус на поиск"
     },
     "notifications": {
       "sectionTitle": "Уведомления",
@@ -56,14 +170,62 @@
       "newsTitle": "Показывать новости",
       "newsHint": "Отображать новости и объявления"
     },
-    "experimental": {
-      "sectionTitle": "Экспериментальное",
-      "newsTitle": "Показывать новости",
+    "developer": {
+      "sectionTitle": "Разработческое",
       "newsHint": "Отображать новости и объявления",
       "fullEditorTitle": "Включить полный редактор",
       "fullEditorHint": "Разрешить открытие полного редактора сообщений из поля ввода",
-      "sendKeyTitle": "Клавиша отправки",
-      "sendKeyHint": "Выберите сочетание клавиш для отправки сообщений"
+      "sendKeyHint": "Выберите сочетание клавиш для отправки сообщений",
+      "bots": {
+        "rowTitle": "Боты",
+        "rowHint": "Создание и управление ботами",
+        "title": "Мои боты",
+        "loading": "Загрузка...",
+        "loadError": "Не удалось загрузить ботов",
+        "emptyTitle": "У вас пока нет ботов",
+        "emptyHint": "Создайте первого бота, чтобы начать",
+        "create": "Создать бота",
+        "createTitle": "Создать бота",
+        "creating": "Создание...",
+        "createError": "Не удалось создать бота",
+        "required": "Имя пользователя и имя обязательны",
+        "invalidUsername": "Имя пользователя: 3-32 символа, только латиница, цифры и _",
+        "username": "Имя пользователя",
+        "usernamePlaceholder": "my_bot",
+        "usernameHint": "3-32 символа: латиница, цифры и подчёркивание",
+        "name": "Отображаемое имя",
+        "namePlaceholder": "Мой бот",
+        "bio": "Описание",
+        "bioPlaceholder": "Описание бота...",
+        "createdAt": "Создан",
+        "changeAvatar": "Изменить аватарку",
+        "uploading": "Загрузка...",
+        "avatarTooLarge": "Файл слишком большой. Максимальный размер: 5 МБ",
+        "delete": "Удалить бота",
+        "deleting": "Удаление...",
+        "deleteConfirm": "Удалить этого бота? Это действие нельзя отменить.",
+        "tokensTitle": "Токены",
+        "tokensEmpty": "Нет созданных токенов",
+        "createToken": "Создать токен",
+        "tokenNamePlaceholder": "Production Token",
+        "tokenNameRequired": "Введите название токена",
+        "tokenCreated": "Ваш новый токен - сохраните его, он больше не будет показан:",
+        "copy": "Копировать",
+        "copied": "Скопировано",
+        "created": "Создан",
+        "lastUsed": "Последнее использование",
+        "active": "Активен",
+        "inactive": "Неактивен",
+        "webhooksTitle": "Вебхуки",
+        "webhooksEmpty": "Нет созданных вебхуков",
+        "createWebhook": "Создать вебхук",
+        "webhookUrlPlaceholder": "https://example.com/webhook",
+        "webhookSecretPlaceholder": "Секрет (необязательно)",
+        "webhookUrlRequired": "Введите URL вебхука",
+        "eventsHint": "По умолчанию бот отправляет событие message"
+      },
+      "advancedAppearanceTitle": "Расширенное оформление",
+      "advancedAppearanceHint": "Ползунки цвета OKLCH и управление темами"
     },
     "config": {
       "sectionTitle": "Конфигурация",
@@ -89,7 +251,15 @@
       "configUnavailable": "Конфигурация недоступна.",
       "saveError": "Не удалось сохранить конфигурацию"
     },
-    "confirmReset": "Сбросить конфигурацию к значениям по умолчанию?"
+    "media": {
+      "sectionTitle": "Просмотр медиа",
+      "wheelTitle": "Колесо мыши",
+      "wheelHint": "Что делает колесо мыши над изображениями",
+      "wheelZoom": "Масштаб",
+      "wheelNavigate": "Листать изображения",
+      "zoomTitle": "Масштаб по двойному клику",
+      "zoomHint": "Двойной клик включает/выключает масштаб в просмотрщике"
+    }
   },
   "auth": {
     "login": "Вход",
@@ -114,7 +284,17 @@
     "updating": "Обновление...",
     "reset_password": "Сбросить пароль",
     "back_to_login": "Назад ко входу",
-    "forgot_password": "Забыли пароль?"
+    "forgot_password": "Забыли пароль?",
+    "check_spam": "Проверьте папку «Спам»",
+    "placeholders": {
+      "login": "Email или имя пользователя",
+      "password": "••••••••",
+      "display_name": "Как вас видят другие",
+      "username": "ivan_petrov",
+      "email": "name@example.com",
+      "code": "Вставьте код из письма",
+      "new_password": "••••••••"
+    }
   },
   "chat_element": {
     "no_messages": "Нет сообщений",
@@ -154,7 +334,13 @@
     "photo_removed": "Фото чата удалено",
     "group_created": "Группа создана",
     "channel_created": "Канал создан",
-    "pinned": "закрепил(а) сообщение"
+    "edit_placeholder": "Редактировать сообщение",
+    "pinned_by": "закрепил сообщение",
+    "pinned_media": "закреплённое медиа",
+    "reply_not_loaded": "Исходное сообщение не загружено",
+    "send_failed_retry": "Не удалось отправить. Нажмите для повтора.",
+    "unpinned_by": "открепил сообщение",
+    "views_title": "{views, plural, one {# просмотр} few {# просмотра} many {# просмотров} other {# просмотра}}"
   },
   "message_list": {
     "no_messages": "Нет сообщений",
@@ -163,6 +349,8 @@
     "start_group_dialog": "Будьте первым, кто начнет диалог в этой группе",
     "no_posts": "Нет публикаций",
     "subscribe_for_updates": "Здесь пока нет публикаций. Подпишитесь, чтобы не пропустить обновления",
+    "saved_empty_title": "Сюда можно сохранять сообщения",
+    "saved_empty_hint": "Нажмите правой кнопкой на любое сообщение и выберите «В избранное» - его копия появится здесь. Это личное пространство: никто, кроме вас, его не видит. Можно также просто писать заметки самому себе.",
     "loading": "Загрузка...",
     "new_messages": "Новые сообщения",
     "loading_messages": "Загрузка сообщений...",
@@ -180,13 +368,16 @@
     "attach_file": "Прикрепить файл",
     "write_reply": "Напишите ответ...",
     "write_message": "Напишите сообщение...",
+    "write_reply_short": "Ответ...",
+    "write_message_short": "Сообщение...",
     "select_gif": "Выбрать GIF",
     "select_emoji": "Эмодзи",
     "open_gif_panel": "Открыть GIF-панель",
     "send_enter": "Отправить (Enter)",
     "send_message": "Отправить сообщение",
-    "send_shift_enter": "Отправить (Shift+Enter)",
-    "send_ctrl_enter": "Отправить (Ctrl+Enter)"
+    "open_full_editor": "Открыть полный редактор",
+    "send_failed_not_connected": "Нет соединения",
+    "send_failed_unknown": "Не удалось отправить"
   },
   "full_editor": {
     "title": "Написать сообщение",
@@ -205,8 +396,16 @@
     "horizontal_rule": "Горизонтальная линия",
     "inline_math": "Встроенная математика",
     "placeholder": "Напишите сообщение... (Ctrl+Enter для отправки)",
+    "edit_title": "Редактировать сообщение",
+    "save": "Сохранить",
     "send": "Отправить",
-    "send_hint": "Отправить (Ctrl+Enter)"
+    "add_column": "Добавить столбец",
+    "add_row": "Добавить строку",
+    "gif_load_error": "Не удалось загрузить GIF",
+    "insert_table": "Вставить таблицу",
+    "remove_column": "Удалить столбец",
+    "remove_row": "Удалить строку",
+    "task_list": "Список задач"
   },
   "codemirror_editor": {
     "placeholder": "Напишите сообщение..."
@@ -240,7 +439,6 @@
     "error": "Ошибка подключения"
   },
   "chat_list": {
-    "search_results": "Результаты по запросу",
     "searching": "Поиск...",
     "nothing_found": "Ничего не найдено",
     "chats": "Чаты",
@@ -248,19 +446,38 @@
     "users": "Пользователи",
     "bot": "бот",
     "messages": "Сообщения",
+    "tab_all": "Все",
     "loading_chats": "Загрузка чатов...",
     "no_chats": "Нет чатов"
   },
+  "search_input": {
+    "clear": "Очистить поиск"
+  },
+  "chat_search": {
+    "placeholder": "Поиск в «{chat}»",
+    "hint": "Введите текст для поиска сообщений в этом чате",
+    "list_view": "Списком",
+    "jump_prev": "Предыдущее совпадение",
+    "jump_next": "Следующее совпадение",
+    "close_search": "Закрыть поиск"
+  },
+  "search_filter": {
+    "all": "Все чаты",
+    "current": "Текущий чат"
+  },
   "chat_header": {
     "back_to_chat_list": "Назад к списку чатов",
-    "members": "участников",
-    "subscribers": "подписчиков",
+    "search_in_chat": "Поиск в чате",
+    "members": "{count, plural, one {# участник} few {# участника} many {# участников} other {# участника}}",
+    "subscribers": "{count, plural, one {# подписчик} few {# подписчика} many {# подписчиков} other {# подписчика}}",
     "more_options": "Ещё опции"
   },
   "sidebar": {
     "settings": "Настройки",
     "create_chat": "Создать чат",
-    "search_placeholder": "Поиск..."
+    "search_placeholder": "Поиск...",
+    "join_by_invite": "Вступить по ссылке",
+    "resize_panel": "Изменить размер панели"
   },
   "common": {
     "language": {
@@ -279,23 +496,17 @@
       "sticker": "Стикер"
     },
     "cancel": "Отмена",
-    "send": "Отправить",
     "close": "Закрыть",
     "download": "Скачать",
     "remove": "Удалить",
     "done": "Готово",
     "searching": "Поиск",
     "not_found": "Не найдено",
-    "online": "В сети",
-    "offline": "Не в сети",
-    "unmute": "Включить звук",
-    "mute": "Выключить звук",
-    "volume": "Громкость",
-    "exit_fullscreen": "Выйти из полноэкранного режима",
-    "fullscreen": "Полноэкранный режим",
-    "browser_not_support_video": "Ваш браузер не поддерживает видео",
-    "uploading": "Загрузка",
-    "loading": "Загрузка"
+    "loading": "Загрузка",
+    "formula": "Формула",
+    "pause": "Пауза",
+    "play": "Воспроизвести",
+    "save": "Сохранить"
   },
   "attachments": {
     "send_attachments": "Отправить вложения",
@@ -303,14 +514,31 @@
     "select_files": "Выбрать файлы",
     "max_file_size": "Максимальный размер файла: {size}",
     "add_files_or_message": "Добавьте файлы или введите сообщение",
-    "wait_for_upload": "Дождитесь завершения загрузки файлов",
-    "upload_error": "Ошибка загрузки файла",
     "file_too_large": "Файл \"{fileName}\" слишком большой (максимум {maxSize})",
     "attachments_count": "{count, plural, one {# вложение} few {# вложения} many {# вложений} other {# вложения}}",
     "add_message_text": "Добавьте текст к сообщению...",
     "file_upload": "Загрузка файлов",
-    "message": "Сообщение",
-    "add_more_files": "Добавить ещё"
+    "add_more_files": "Добавить ещё",
+    "attach": "Прикрепить",
+    "no_permission": "У вас нет прав прикреплять файлы",
+    "open_full_editor": "Открыть полный редактор",
+    "will_upload_on_send": "Будет загружено при отправке"
+  },
+  "gallery": {
+    "title": "Выбор файлов",
+    "media": "Медиа",
+    "audio": "Аудио",
+    "files": "Файлы",
+    "attach": "Прикрепить",
+    "attach_count": "{count, plural, one {Прикрепить # элемент} few {Прикрепить # элемента} many {Прикрепить # элементов} other {Прикрепить # элемента}}",
+    "permission_needed": "Для показа галереи нужен доступ к медиа",
+    "allow_access": "Разрешить доступ",
+    "empty": "Здесь пока ничего нет"
+  },
+  "chat_unavailable": {
+    "title": "Чат недоступен",
+    "hint": "У вас больше нет доступа к этому чату. Возможно, он был удалён, вы вышли из него или вас удалили.",
+    "back": "К списку чатов"
   },
   "chat_info": {
     "user_info": "Информация о пользователе",
@@ -320,25 +548,21 @@
     "offline": "Не в сети",
     "about": "О себе",
     "description": "Описание",
-    "members": "участников",
+    "members": "{count, plural, one {# участник} few {# участника} many {# участников} other {# участника}}",
     "members_title": "Участники",
     "add_member": "Добавить",
     "manage_members": "Управление",
-    "subscribers": "подписчиков",
+    "subscribers": "{count, plural, one {# подписчик} few {# подписчика} many {# подписчиков} other {# подписчика}}",
     "leave_chat_confirm": "Вы уверены, что хотите покинуть этот чат?",
     "leave_chat_error": "Не удалось покинуть чат",
     "leave_group": "Покинуть группу",
     "leave_channel": "Покинуть канал",
-    "avatar": "Аватар",
-    "basic_info": "Основная информация",
-    "group_details": "Детали группы",
-    "channel_details": "Детали канала",
-    "actions": "Действия"
+    "invite_link": "Ссылка-приглашение",
+    "online_lower": "в сети"
   },
   "create_chat": {
     "create_chat": "Создать чат",
     "creating": "Создание...",
-    "chat_type": "Тип чата",
     "type_dm": "Личное сообщение",
     "type_group": "Группа",
     "type_channel": "Канал",
@@ -349,11 +573,9 @@
     "public": "Публичный",
     "add_member": "Добавить участников",
     "search_user_placeholder": "Поиск пользователей...",
-    "search_error": "Ошибка поиска",
-    "specify_one_user": "Пожалуйста, укажите ровно одного пользователя для личных сообщений",
     "enter_chat_name": "Пожалуйста, введите название чата",
-    "chat_settings": "Настройки чата",
-    "member_selection": "Выбор участников"
+    "member_selection": "Выбор участников",
+    "create_error": "Не удалось создать чат"
   },
   "edit_chat": {
     "edit_group": "Редактировать группу",
@@ -374,9 +596,7 @@
     "delete": "Удалить",
     "group": "Группа",
     "channel": "Канал",
-    "avatar": "Аватар",
-    "chat_information": "Информация о чате",
-    "actions": "Действия"
+    "chat_information": "Информация о чате"
   },
   "manage_members": {
     "manage_members": "Управление участниками",
@@ -387,26 +607,72 @@
     "no_members": "В этом чате пока нет участников",
     "no_users_found": "Пользователи не найдены",
     "add_members_error": "Не удалось добавить участников",
-    "remove_member_error": "Не удалось удалить участника",
     "edit_permissions": "Изменить права",
     "remove_member": "Удалить участника",
-    "update_permissions_error": "Не удалось обновить права",
-    "can_send_messages": "Отправлять сообщения",
-    "can_manage_messages": "Управлять сообщениями",
-    "can_manage_members": "Управлять участниками",
-    "can_manage_chat": "Управлять чатом"
+    "ban_member": "Забанить участника",
+    "banned_members": "Забаненные участники",
+    "unban_member": "Разбанить"
   },
   "edit_permissions": {
     "title": "Изменить права участника",
     "update_error": "Не удалось обновить права",
     "can_send_messages": "Отправлять сообщения",
     "can_send_messages_desc": "Разрешить отправку сообщений в чат",
-    "can_manage_messages": "Управлять сообщениями",
-    "can_manage_messages_desc": "Разрешить редактирование и удаление сообщений",
-    "can_manage_members": "Управлять участниками",
-    "can_manage_members_desc": "Разрешить добавление и удаление участников",
-    "can_manage_chat": "Управлять чатом",
-    "can_manage_chat_desc": "Разрешить изменение настроек чата"
+    "hide_details": "Скрыть детали",
+    "role": "Роль",
+    "role_admin": "Администратор",
+    "role_member": "Участник",
+    "show_details": "Показать детали",
+    "group_messages": "Сообщения",
+    "group_moderation": "Модерация",
+    "group_members": "Участники",
+    "group_chat": "Чат",
+    "perm_send_text": "Текстовые сообщения",
+    "perm_send_text_desc": "Отправлять текстовые сообщения",
+    "perm_send_photo": "Фотографии",
+    "perm_send_photo_desc": "Отправлять фотографии",
+    "perm_send_video": "Видео",
+    "perm_send_video_desc": "Отправлять видео",
+    "perm_send_audio": "Аудио",
+    "perm_send_audio_desc": "Отправлять аудио и голосовые сообщения",
+    "perm_send_documents": "Файлы",
+    "perm_send_documents_desc": "Отправлять документы",
+    "perm_send_stickers": "Стикеры",
+    "perm_send_stickers_desc": "Отправлять стикеры",
+    "perm_send_gifs": "GIF",
+    "perm_send_gifs_desc": "Отправлять GIF",
+    "perm_send_polls": "Опросы",
+    "perm_send_polls_desc": "Создавать и отправлять опросы",
+    "perm_send_geo": "Геопозиция",
+    "perm_send_geo_desc": "Отправлять геопозицию",
+    "perm_send_contacts": "Контакты",
+    "perm_send_contacts_desc": "Отправлять контакты",
+    "perm_embed_links": "Встраивать ссылки",
+    "perm_embed_links_desc": "Показывать превью ссылок",
+    "perm_forward": "Пересылка сообщений",
+    "perm_forward_desc": "Пересылать сообщения в другие чаты",
+    "perm_add_reactions": "Реакции",
+    "perm_add_reactions_desc": "Ставить реакции на сообщения",
+    "perm_pin": "Закрепление сообщений",
+    "perm_pin_desc": "Закреплять и откреплять сообщения",
+    "perm_delete": "Удаление сообщений",
+    "perm_delete_desc": "Удалять сообщения",
+    "perm_close_polls": "Закрытие опросов",
+    "perm_close_polls_desc": "Закрывать опросы",
+    "perm_add_members": "Добавление участников",
+    "perm_add_members_desc": "Добавлять участников в чат",
+    "perm_remove_members": "Удаление участников",
+    "perm_remove_members_desc": "Удалять участников из чата",
+    "perm_ban": "Бан участников",
+    "perm_ban_desc": "Банить участников в чате",
+    "perm_manage_permissions": "Управление правами",
+    "perm_manage_permissions_desc": "Изменять права участников",
+    "perm_change_info": "Изменение данных чата",
+    "perm_change_info_desc": "Редактировать название и описание чата",
+    "perm_change_avatar": "Изменение аватара чата",
+    "perm_change_avatar_desc": "Менять аватар чата",
+    "perm_manage_invites": "Управление приглашениями",
+    "perm_manage_invites_desc": "Создавать и управлять ссылками-приглашениями"
   },
   "media_viewer": {
     "media_viewer": "Просмотр медиа",
@@ -418,11 +684,21 @@
     "volume": "Громкость",
     "exit_fullscreen": "Выйти из полноэкранного режима",
     "fullscreen": "Полноэкранный режим",
-    "browser_not_support_video": "Ваш браузер не поддерживает видео"
+    "browser_not_support_video": "Ваш браузер не поддерживает видео",
+    "album": "Альбом",
+    "item": "Элемент",
+    "next": "Следующее",
+    "previous": "Предыдущее"
   },
   "profile_modal": {
     "user_profile": "Профиль пользователя",
-    "send_message": "Написать"
+    "send_message": "Написать",
+    "copy_link": "Скопировать ссылку",
+    "link_copied": "Ссылка скопирована",
+    "block": "Заблокировать",
+    "unblock": "Разблокировать",
+    "block_confirm": "Заблокировать пользователя? Он не сможет писать вам и добавлять вас в группы.",
+    "blocked_by_them": "Этот пользователь заблокировал вас"
   },
   "datetime": {
     "today": "Сегодня",
@@ -444,7 +720,10 @@
     "copy": "Копировать",
     "edit": "Редактировать",
     "delete": "Удалить",
-    "unvote": "Отменить голос"
+    "unvote": "Отменить голос",
+    "pin": "Закрепить",
+    "unpin": "Открепить",
+    "save_to_saved": "В избранное"
   },
   "gif_picker": {
     "title": "Выбор GIF",
@@ -460,12 +739,7 @@
   "attachment_item": {
     "load_error": "Ошибка загрузки файла",
     "retry": "Повторить",
-    "open_video": "Открыть видео",
-    "download_audio": "Скачать аудио",
-    "download_document": "Скачать документ",
-    "bytes": "Б",
-    "kb": "КБ",
-    "mb": "МБ"
+    "download_audio": "Скачать аудио"
   },
   "presence": {
     "online": "В сети",
@@ -476,7 +750,10 @@
     "are_typing": "печатают...",
     "one_user_typing": "Кто-то печатает...",
     "two_users_typing": "Два человека печатают...",
-    "many_users_typing": "{count} человек печатают..."
+    "many_users_typing": "{count} человек печатают...",
+    "user_is_typing": "{name} печатает...",
+    "users_are_typing": "{name} печатают...",
+    "many_users_named_typing": "{names} и ещё {count, plural, one {# человек} few {# человека} many {# человек} other {# человека}} печатают..."
   },
   "poll": {
     "create_poll": "Создать опрос",
@@ -492,20 +769,289 @@
     "quiz": "Викторина",
     "explanation": "Пояснение",
     "explanation_placeholder": "Объясните правильный ответ (необязательно)...",
-    "close_period": "Закрыть голосование через (минут)",
-    "close_period_placeholder": "Введите минуты",
-    "close_period_help": "Оставьте пустым, чтобы голосование было открыто постоянно",
     "mark_as_correct": "Отметить как правильный ответ",
     "create": "Создать опрос",
     "votes": "голосов",
     "results": "Результаты",
     "vote": "Голосовать",
-    "closed": "Закрыто",
-    "public": "Публичное",
     "basic_settings": "Основные настройки",
     "poll_settings": "Настройки опроса",
     "quiz_settings": "Настройки викторины",
-    "allow_revote": "Разрешить переголосование",
-    "unvote": "Отменить голос"
+    "allow_revote": "Разрешить переголосование"
+  },
+  "invites": {
+    "already_member": "Вы уже участник этого чата",
+    "chip_join": "Вступить",
+    "code_placeholder": "Код приглашения",
+    "continue": "Продолжить",
+    "copied": "Скопировано",
+    "copy_link": "Копировать ссылку",
+    "create_another": "Создать ещё",
+    "create_link": "Создать ссылку-приглашение",
+    "creating": "Создание…",
+    "edit_code": "Изменить код",
+    "error_create_failed": "Не удалось создать приглашение",
+    "error_join_failed": "Не удалось вступить в чат",
+    "error_no_code": "Код приглашения отсутствует",
+    "join_button": "Вступить",
+    "join_hint": "Введите код приглашения, чтобы вступить",
+    "join_title": "Вступить по приглашению",
+    "joining": "Вступление…",
+    "link_hint": "Поделитесь ссылкой, чтобы пригласить людей",
+    "link_note": "По ссылке может вступить любой",
+    "link_title": "Ссылка-приглашение",
+    "members_count": "{count, plural, one {# участник} few {# участника} many {# участников} other {# участника}}",
+    "open_chat": "Открыть чат",
+    "subscribers_count": "{count, plural, one {# подписчик} few {# подписчика} many {# подписчиков} other {# подписчика}}",
+    "untitled_chat": "Чат без названия"
+  },
+  "media": {
+    "audio": "Аудио",
+    "document": "Документ",
+    "gif": "GIF",
+    "location": "Местоположение",
+    "more_items": "Ещё {count}",
+    "photo": "Фото",
+    "spoiler": "Спойлер",
+    "sticker": "Стикер",
+    "unknown": "Неизвестно",
+    "video": "Видео",
+    "voice": "Голосовое сообщение"
+  },
+  "pending_attachments": {
+    "title": "Вложения"
+  },
+  "pinned_message": {
+    "jump": "Перейти к сообщению",
+    "media": "Медиа",
+    "title": "Закреплённое сообщение",
+    "unpin": "Открепить"
+  },
+  "errors": {
+    "theme": {
+      "invalid_json": "Файл не является корректным JSON",
+      "not_palette": "Файл не похож на палитру: ожидаются CSS-переменные вида --color-bg",
+      "unsafe_value": "Значение «{name}» отброшено: это не безопасная строка CSS",
+      "no_variables": "В файле нет пригодных CSS-переменных",
+      "pinned_computed": "Файл задаёт вычисляемые цвета напрямую ({tokens}): ползунки перестанут их менять, пока цвета не будут сняты",
+      "unknown_variables": "{count, plural, one {# переменная} few {# переменные} many {# переменных} other {# переменных}} не относится к оформлению Pigeon - она применена, но, возможно, ничего не меняет",
+      "not_object": "Файл темы должен быть объектом JSON",
+      "no_theme_fields": "В файле нет полей темы. Ожидались поля (accent, bg, tokens) или CSS-переменные вида --color-bg",
+      "legacy_color_model": "Файл записан в старой модели цвета (HSL) - цвета будут переведены",
+      "newer_version": "Файл записан более новой версией приложения ({version}); неизвестные поля будут проигнорированы",
+      "no_version": "В файле нет поля version - он будет трактоваться как текущий",
+      "mode_ignored": "Поле «mode» больше не используется - вариант оформления выбирается отдельно",
+      "field_not_object": "Поле «{field}» должно быть объектом - пропущено",
+      "field_no_numbers": "Поле «{field}» не содержит чисел - пропущено",
+      "bubbles_unknown": "Поле «bubbles» не содержит известных значений - пропущено",
+      "tokens_rejected": "{count, plural, one {# поле в «tokens»} few {# поля в «tokens»} many {# полей в «tokens»} other {# полей в «tokens»}} отброшено как неизвестные или некорректные",
+      "overrides_reset": "Ранее заданные цвета палитры сброшены",
+      "no_tokens": "Токены палитры не заданы - используются значения темы"
+    },
+    "network": {
+      "unavailable": "Нет подключения к сети"
+    },
+    "request": {
+      "failed": "Запрос не выполнен",
+      "http_error": "Запрос не выполнен",
+      "invalid_response": "Некорректный ответ сервера"
+    },
+    "upload": {
+      "failed": "Не удалось загрузить файл",
+      "file_too_large": "Файл слишком большой",
+      "avatar_too_large": "Аватар слишком большой",
+      "content_mismatch": "Содержимое файла не соответствует расширению",
+      "content_not_allowed": "Содержимое файла не разрешено",
+      "content_unrecognised": "Не удалось распознать содержимое файла",
+      "empty": "Файл пустой",
+      "images_only": "Разрешены только изображения",
+      "invalid_filename": "Недопустимое имя файла",
+      "invalid_path": "Недопустимый путь к файлу",
+      "invalid_type": "Недопустимый тип файла",
+      "invalid_upload": "Недопустимая загрузка",
+      "invalid_url": "Недопустимый URL файла",
+      "missing_filename": "Отсутствует имя файла",
+      "no_extension": "У файла нет расширения",
+      "no_file": "Файл не передан",
+      "not_found_or_expired": "Файл не найден или срок его хранения истёк",
+      "read_failed": "Не удалось прочитать файл",
+      "save_failed": "Не удалось сохранить файл",
+      "unsupported_type": "Неподдерживаемый тип файла"
+    },
+    "auth": {
+      "required": "Требуется авторизация",
+      "account_disabled": "Аккаунт отключён",
+      "bots_not_allowed": "Боты не могут выполнить это действие",
+      "invalid_auth_format": "Неверный формат авторизации",
+      "invalid_credentials": "Неверное имя пользователя или пароль",
+      "invalid_email": "Введите корректный email",
+      "invalid_refresh_token": "Недействительный токен обновления",
+      "invalid_reset_code": "Неверный код сброса пароля",
+      "invalid_token": "Недействительный или просроченный токен",
+      "invalid_username": "Недопустимое имя пользователя",
+      "invalid_verification_code": "Неверный код подтверждения",
+      "login_required": "Требуется вход",
+      "missing_auth_header": "Отсутствует заголовок авторизации",
+      "password_reset_unavailable": "Сброс пароля недоступен",
+      "password_too_short": "Пароль должен быть не короче 6 символов",
+      "refresh_token_expired": "Срок действия токена обновления истёк",
+      "refresh_token_reused": "Обнаружено повторное использование токена обновления",
+      "reset_code_expired": "Срок действия кода сброса истёк",
+      "reset_code_used": "Код сброса уже был использован",
+      "user_not_found": "Пользователь не найден",
+      "username_taken": "Имя пользователя уже занято",
+      "verification_code_expired": "Срок действия кода подтверждения истёк",
+      "verification_email_sent": "Письмо с подтверждением отправлено",
+      "verify_email_first": "Сначала подтвердите адрес электронной почты"
+    },
+    "bot": {
+      "not_a_bot": "Этот пользователь не является ботом",
+      "not_allowed": "Боты не могут выполнить это действие",
+      "not_found": "Бот не найден",
+      "not_owner": "Это может сделать только владелец бота"
+    },
+    "chat": {
+      "already_member": "Пользователь уже является участником",
+      "ban_duration_invalid": "Недопустимая длительность бана",
+      "cannot_ban_self": "Вы не можете забанить себя",
+      "cannot_change_own_perms": "Вы не можете изменить собственные права",
+      "cannot_grant_perms": "Нельзя выдать права, которых у вас нет",
+      "description_too_long": "Описание слишком длинное",
+      "dm_requires_one_member": "Личный чат требует ровно одного другого участника",
+      "insufficient_permissions": "Недостаточно прав",
+      "member_not_found": "Участник не найден",
+      "name_required": "Укажите название чата",
+      "name_too_long": "Название чата слишком длинное",
+      "not_a_member": "Вы не являетесь участником этого чата",
+      "not_a_member_private": "Вы не являетесь участником этого личного чата",
+      "not_found": "Чат не найден",
+      "not_member": "Не участник",
+      "not_public": "Этот чат не публичный",
+      "only_owner_admin_perms": "Только владелец может менять права администраторов",
+      "only_owner_ban_admin": "Только владелец может банить администраторов",
+      "only_owner_delete": "Только владелец может удалить чат",
+      "only_owner_member_roles": "Только владелец может менять роли участников",
+      "only_owner_remove_admin": "Только владелец может удалять администраторов",
+      "owner_cannot_be_banned": "Владельца нельзя забанить",
+      "owner_cannot_be_removed": "Владельца нельзя удалить",
+      "owner_perms_immutable": "Права владельца нельзя изменить",
+      "owner_role_immutable": "Роль владельца нельзя изменить",
+      "ownership_via_permissions": "Передать владение можно только через права",
+      "user_banned": "Пользователь забанен",
+      "user_not_banned": "Пользователь не забанен",
+      "you_are_banned": "Вы забанены в этом чате"
+    },
+    "gif": {
+      "host_not_allowed": "Этот хост GIF не разрешён",
+      "host_resolve_failed": "Не удалось разрешить хост GIF",
+      "https_required": "URL GIF должен использовать HTTPS",
+      "invalid_url": "Недопустимый URL GIF",
+      "private_address": "Частные адреса не разрешены",
+      "too_large": "GIF слишком большой"
+    },
+    "invite": {
+      "expired": "Срок действия приглашения истёк",
+      "inactive": "Приглашение неактивно",
+      "max_uses_reached": "Лимит использований приглашения исчерпан",
+      "not_found": "Приглашение не найдено"
+    },
+    "link_preview": {
+      "content_too_large": "Содержимое превью слишком большое",
+      "host_blocked": "Этот хост заблокирован",
+      "host_resolve_failed": "Не удалось разрешить хост",
+      "http_error": "Связанный сайт вернул ошибку",
+      "invalid_redirect": "Недопустимый редирект",
+      "invalid_url": "Недопустимый URL",
+      "not_html": "Связанная страница не является HTML",
+      "not_image": "Не удалось загрузить изображение по ссылке",
+      "private_address_blocked": "Частные адреса заблокированы",
+      "read_failed": "Не удалось прочитать ответ",
+      "redirect_no_location": "В редиректе отсутствует адрес",
+      "timeout": "Время ожидания истекло",
+      "too_many_redirects": "Слишком много редиректов",
+      "unreachable": "Сайт недоступен",
+      "unsupported_scheme": "Неподдерживаемая схема URL",
+      "url_credentials": "URL не должен содержать учётные данные",
+      "url_no_host": "В URL отсутствует хост",
+      "url_no_port": "Недопустимый порт в URL",
+      "url_required": "URL обязателен",
+      "url_too_long": "URL слишком длинный"
+    },
+    "media": {
+      "invalid_combination": "Недопустимая комбинация медиа",
+      "not_found": "Медиа не найдено"
+    },
+    "message": {
+      "empty": "Сообщение не может быть пустым",
+      "no_permission_pin": "У вас нет прав закреплять сообщения",
+      "no_permission_send": "У вас нет прав отправлять сообщения",
+      "no_permission_unpin": "У вас нет прав откреплять сообщения",
+      "no_permission_upload": "У вас нет прав загружать файлы этого типа",
+      "no_pinned": "Нет закреплённых сообщений",
+      "not_found": "Сообщение не найдено",
+      "not_found_in_chat": "Сообщение не найдено в этом чате",
+      "not_in_chat": "Сообщение не принадлежит этому чату",
+      "not_pinned": "Сообщение не закреплено",
+      "reply_not_found": "Сообщение для ответа не найдено",
+      "too_long": "Сообщение слишком длинное"
+    },
+    "news": {
+      "not_found": "Новость не найдена"
+    },
+    "poll": {
+      "already_voted": "Вы уже проголосовали",
+      "close_must_be_true": "close должен быть true",
+      "closed": "Опрос закрыт",
+      "correct_index_range": "Индекс правильного ответа вне диапазона",
+      "data_too_large": "Данные опроса слишком большие",
+      "invalid_option_index": "Недопустимый индекс варианта",
+      "must_attach_message": "Опрос должен быть прикреплён к сообщению",
+      "no_permission_close": "У вас нет прав закрывать опросы",
+      "no_permission_create": "У вас нет прав создавать опросы",
+      "not_found": "Опрос не найден",
+      "option_required": "Текст варианта обязателен",
+      "option_too_long": "Текст варианта слишком длинный",
+      "question_empty": "Вопрос опроса не может быть пустым",
+      "question_too_long": "Вопрос опроса слишком длинный",
+      "quiz_no_correct": "В викторине должен быть правильный ответ",
+      "too_few_options": "В опросе должно быть минимум два варианта",
+      "too_many_options": "В опросе слишком много вариантов"
+    },
+    "privacy": {
+      "cannot_block_self": "Вы не можете заблокировать себя",
+      "cannot_self_exception": "Вы не можете добавить себя в исключения",
+      "invalid_action": "Неизвестное действие приватности",
+      "invalid_decision": "Недопустимое решение приватности",
+      "invalid_mode": "Неизвестный режим приватности"
+    },
+    "search": {
+      "query_too_short": "Поисковый запрос слишком короткий"
+    },
+    "server": {
+      "database_connection": "Ошибка подключения к базе данных",
+      "database_error": "Ошибка базы данных",
+      "internal": "Внутренняя ошибка сервера"
+    },
+    "user": {
+      "bio_too_long": "Биография слишком длинная",
+      "cannot_message": "Вы не можете отправлять сообщения этому пользователю",
+      "does_not_accept_messages": "Этот пользователь не принимает сообщения",
+      "does_not_allow_groups": "Этот пользователь не разрешает групповые чаты",
+      "name_too_long": "Имя слишком длинное",
+      "not_found": "Пользователь не найден",
+      "unknown_role": "Неизвестная роль",
+      "username_taken": "Имя пользователя уже занято"
+    },
+    "ws": {
+      "already_authenticated": "Уже аутентифицировано",
+      "auth_failed": "Ошибка аутентификации",
+      "auth_timeout": "Время аутентификации истекло",
+      "invalid_message": "Недопустимое сообщение",
+      "not_authenticated": "Нет аутентификации",
+      "rate_limited": "Превышен лимит запросов"
+    }
+  },
+  "chat": {
+    "saved": "Избранное"
   }
 }

@@ -13,12 +13,13 @@
     export let id: string | undefined = undefined;
     export let required: boolean = false;
     export let autofocus: boolean = false;
+    export let className: string = '';
 
     // Event dispatcher
     const dispatch = createEventDispatcher();
 
     // Refs
-    let textareaElement: HTMLTextAreaElement;
+    let textareaElement: HTMLTextAreaElement | undefined;
 
     // Auto-resize
     function adjustTextareaHeight() {
@@ -92,31 +93,19 @@
     class:resize-vertical={resize === 'vertical'}
     class:resize-horizontal={resize === 'horizontal'}
     class:resize-both={resize === 'both'}
+    class="{className} textarea form-field text-select"
     class:resize-none={resize === 'none'}
     on:input={handleInput}
     on:change={handleChange}
     on:focus={handleFocus}
     on:blur={handleBlur}
     on:keydown={handleKeyDown}
-    class="textarea text-select"
 ></textarea>
 
 <style lang="scss">
     .textarea {
-        width: 100%;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
-        background: var(--color-bg-elevated);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-sm);
-        padding: 10px;
-        color: var(--color-text);
-        font-size: 14px;
-        outline: none;
-        transition: var(--transition);
         min-height: 40px;
         max-height: 200px;
-        line-height: 1.4;
-        box-sizing: border-box;
         overflow-y: hidden;
         overflow-x: hidden;
 
@@ -129,39 +118,24 @@
         }
 
         &::-webkit-scrollbar-thumb {
-            background: rgba(255, 255, 255, 0.15);
+            background: var(--scrollbar-thumb);
             border-radius: 2px;
             transition: background 0.2s ease;
 
             &:hover {
-                background: rgba(255, 255, 255, 0.25);
+                background: var(--scrollbar-thumb-hover);
             }
 
             &:active {
-                background: rgba(255, 255, 255, 0.35);
+                background: var(--scrollbar-thumb-active);
             }
         }
 
         scrollbar-width: thin;
-        scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+        scrollbar-color: var(--scrollbar-thumb) transparent;
 
         &:hover {
-            scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
-        }
-
-        &:focus {
-            border-color: var(--color-accent);
-            box-shadow: 0 0 0 2px var(--color-accent-soft);
-        }
-
-        &:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-
-        &::placeholder {
-            color: var(--color-text-muted);
-            opacity: 0.7;
+            scrollbar-color: var(--scrollbar-thumb-hover) transparent;
         }
 
         &.resize-none {

@@ -10,6 +10,7 @@
     export let fullWidth: boolean = false;
     export let className: string = '';
     export let ariaLabel: string | undefined = undefined;
+    export let form: string | undefined = undefined;
 
     // Event dispatcher
     const dispatch = createEventDispatcher();
@@ -25,6 +26,7 @@
 <button
 	type={type}
 	disabled={disabled}
+	form={form}
 	style={style}
 	aria-label={ariaLabel}
 	class={`btn ${variant} ${size} ${fullWidth ? 'full' : ''} ${className}`.trim()}
@@ -47,7 +49,9 @@
 		min-width: 80px;
 		max-width: 100%;
 		padding: 10px 16px;
-		transition: var(--transition);
+		transition: background-color var(--transition-fast), color var(--transition-fast),
+			border-color var(--transition-fast), opacity var(--transition-fast),
+			filter var(--transition-fast);
 		margin: 10px;
 		display: inline-flex;
 		justify-content: center;
@@ -67,7 +71,7 @@
 	.btn.outline {
 		color: var(--color-text-muted);
 		background: transparent;
-		border: 1px solid var(--color-border, rgba(255,255,255,0.2));
+		border: 1px solid var(--color-border);
 	}
 
 	.btn.ghost {
@@ -105,6 +109,8 @@
 
 	.btn.full {
 		width: 100%;
+		margin-left: 0;
+		margin-right: 0;
 		display: inline-flex;
 	}
 </style>

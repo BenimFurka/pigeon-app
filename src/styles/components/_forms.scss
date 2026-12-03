@@ -1,0 +1,148 @@
+@use 'fields';
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 20px;
+
+    & label:not(.checkbox-label) {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 500;
+        color: var(--color-text);
+    }
+
+    &.compact {
+        margin-bottom: 0;
+
+        & label {
+            margin-bottom: 4px;
+        }
+    }
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-weight: normal;
+    margin-bottom: 0;
+    color: var(--color-text);
+
+    & input[type="checkbox"] {
+        margin: 0;
+        flex-shrink: 0;
+    }
+}
+
+.file-input {
+    display: none;
+}
+
+.loading {
+    padding: 16px;
+    text-align: center;
+    color: var(--color-text);
+    font-size: 0.95rem;
+}
+
+.hint {
+    font-size: 0.85rem;
+    opacity: 0.8;
+    color: var(--color-text-muted);
+
+    &.muted {
+        opacity: 0.6;
+    }
+
+    &.error {
+        color: var(--color-danger);
+    }
+}
+
+.search-box {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.search-results {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+
+    &.bordered {
+        border: 1px solid var(--color-border);
+        border-radius: 8px;
+        max-height: 200px;
+        overflow-y: auto;
+        margin-bottom: 12px;
+    }
+}
+
+.search-result-item {
+    display: flex;
+    align-items: center;
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: background-color 0.2s;
+    border-bottom: 1px solid var(--color-border);
+    gap: 12px;
+
+    &.selected {
+        background: var(--color-accent-soft);
+    }
+
+    &:hover {
+        background-color: var(--overlay-hover);
+    }
+}
+
+.no-results,
+.no-members {
+    padding: 16px;
+    text-align: center;
+    color: var(--color-text-muted);
+    font-size: 0.95rem;
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface-glass);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+
+    & button {
+        background: none;
+        border: none;
+        color: inherit;
+        cursor: pointer;
+        font-weight: 700;
+    }
+}
+
+.selected {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.message-input-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.message-textarea {
+    @include fields.form-field;
+    @include fields.form-field-states;
+    flex: 1;
+    min-height: 40px;
+    max-height: 200px;
+    resize: none;
+}

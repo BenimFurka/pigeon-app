@@ -3,12 +3,15 @@
     import { ChatType, type ChatPreview, type Chat, type ChatMember } from '$lib/types/models';
     import { subscribeToPresence } from '$lib/presence';
     import Avatar from '$lib/components/shared/Avatar.svelte';
-    import { ArrowLeft, MoreVertical } from 'lucide-svelte';
+    import { ArrowLeft, MoreVertical, Search, Bookmark } from 'lucide-svelte';
     import { formatLastSeen } from '$lib/datetime';
     import { _, format } from 'svelte-i18n';
     import { typing } from '$lib/stores/typing';
-    import { useCurrentProfile } from '$lib/queries/profile';
-    import PollCreator from '$lib/components/forms/modals/PollCreator.svelte';
+    import { useCurrentProfile, resolveProfileName } from '$lib/queries/profile';
+    import { queryClient } from '$lib/query';
+    import { profileKeys, type Profile } from '$lib/queries/profile';
+    import CreatePollModal from '$lib/components/forms/modals/CreatePollModal.svelte';
+    import Portal from '$lib/components/shared/Portal.svelte';
     import { onMount } from 'svelte';
     
     // Profile query
@@ -27,11 +30,11 @@
     // Event dispatcher
     const dispatch = createEventDispatcher<{
         back: void;
-        search: void;
         menu: void;
         userClick: { user: any };
         openChatInfo: void;
         createPoll: { poll: any };
+        search: void;
     }>();
 
     // State
@@ -39,6 +42,7 @@
     let chatStatus: string | null = null;
     let unsubscribePresence: (() => void) | null = null;
     let typingUsers: number[] = [];
+    let typingUserNames: Map<number, string> = new Map();
     let unsubscribeTyping: (() => void) | null = null;
     let showDropdown = false;
     let showPollCreator = false;
@@ -49,9 +53,12 @@
     $: avatarUrl = chatPreview?.chat_type === ChatType.DM 
         ? chatPreview.other_user?.avatar_url 
         : chatPreview?.avatar_url;
-    $: displayName = chatPreview?.chat_type === ChatType.DM
-        ? chatPreview.other_user?.name
-        : chatPreview?.name;
+    $: isSaved = chatPreview?.chat_type === ChatType.SAVED;
+    $: displayName = isSaved
+        ? $_('chat.saved')
+        : chatPreview?.chat_type === ChatType.DM
+            ? chatPreview.other_user?.name
+            : chatPreview?.name;
     $: chatId = chatPreview?.id && chatPreview.id > 0 ? Number(chatPreview.id) : null;
     $: typingStatus = getTypingStatus(typingUsers, chatPreview?.chat_type);
 
@@ -69,6 +76,8 @@
             unsubscribeTyping();
             unsubscribeTyping = null;
         }
+
+        typingUserNames = new Map();
         
         if (chatPreview?.chat_type === ChatType.DM && chatPreview.other_user?.id) {
             unsubscribePresence = subscribeToPresence(
@@ -84,10 +93,10 @@
                     }
                 }
             );
-        } else if (chatPreview) {
-            chatStatus = chatPreview.chat_type === ChatType.GROUP 
-                ? `${chatPreview.member_count} ${$_('chat_header.members')}` 
-                : `${chatPreview.member_count} ${$_('chat_header.subscribers')}`;
+        } else if (chatPreview && !isSaved) {
+            chatStatus = chatPreview.chat_type === ChatType.GROUP
+                ? $format('chat_header.members', { values: { count: chatPreview.member_count } })
+                : $format('chat_header.subscribers', { values: { count: chatPreview.member_count } });
         }
         
         if (chatId) {
@@ -98,13 +107,46 @@
                     const allTypingUsers = Object.entries(chatState)
                         .filter(([_, timestamp]) => now - timestamp < 15000)
                         .map(([userId, _]) => Number(userId));
-                    
+
                     typingUsers = allTypingUsers.filter(userId => userId !== $profileQuery.data?.id);
                 } else {
                     typingUsers = [];
                 }
+
+                refreshTypingNames(typingUsers);
             });
         }
+    }
+
+    function refreshTypingNames(userIds: number[]) {
+        const next = new Map<number, string>();
+        const missing: number[] = [];
+
+        for (const userId of userIds) {
+            const cached = queryClient.getQueryData<Profile>(profileKeys.detail(userId));
+            if (cached?.name) {
+                next.set(userId, cached.name);
+            } else {
+                missing.push(userId);
+            }
+        }
+
+        typingUserNames = next;
+        if (missing.length === 0) return;
+
+        void Promise.all(missing.map((id) => resolveProfileName(id))).then((names) => {
+            const stillTyping = new Set(typingUsers);
+            let changed = false as boolean;
+            const updated = new Map(typingUserNames);
+            names.forEach((name, i) => {
+                const userId = missing[i];
+                if (name && stillTyping.has(userId) && updated.get(userId) !== name) {
+                    updated.set(userId, name);
+                    changed = true;
+                }
+            });
+            if (changed) typingUserNames = updated;
+        });
     }
 
     // Lifecycle hooks
@@ -135,22 +177,34 @@
     // Utility functions
     function getTypingStatus(users: number[], chatType?: string): string | null {
         if (users.length === 0) return null;
-        
+
+        const names = users.map(userId => typingUserNames.get(userId)).filter(Boolean) as string[];
+        const nameList = names.length > 0 ? names.join(', ') : null;
+
         if (chatType === ChatType.DM) {
-            return users.length === 1 ? $_('typing.is_typing') : $_('typing.are_typing');
+            return users.length === 1
+                ? (nameList ? $format('typing.user_is_typing', { values: { name: nameList } }) : $_('typing.is_typing'))
+                : (nameList ? $format('typing.users_are_typing', { values: { name: nameList } }) : $_('typing.are_typing'));
         } else {
             if (users.length === 1) {
-                return $_('typing.one_user_typing');
+                return nameList
+                    ? $format('typing.user_is_typing', { values: { name: nameList } })
+                    : $_('typing.one_user_typing');
             } else if (users.length === 2) {
-                return $_('typing.two_users_typing');
+                return nameList
+                    ? $format('typing.users_are_typing', { values: { name: nameList } })
+                    : $_('typing.two_users_typing');
             } else {
-                return $format('typing.many_users_typing', { values: { count: users.length } });
+                return nameList
+                    ? $format('typing.many_users_named_typing', { values: { names: nameList, count: users.length - names.length } })
+                    : $format('typing.many_users_typing', { values: { count: users.length } });
             }
         }
     }
 
     // Event handlers
     function handleOpenChatInfo() {
+        if (isSaved) return;
         dispatch('openChatInfo');
     }
 
@@ -163,8 +217,8 @@
         showPollCreator = true;
     }
 
-    function handleCreatePoll(poll: any) {
-        dispatch('createPoll', { poll });
+    function handleCreatePoll(event: CustomEvent<{ poll: unknown }>) {
+        dispatch('createPoll', { poll: event.detail.poll });
     }
 
     function handleClosePollCreator() {
@@ -182,7 +236,11 @@
         {#if chatPreview}
         <div class="chat-info" role="button" tabindex="0" on:click={handleOpenChatInfo} on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOpenChatInfo(); } }}>
             <div class="avatar-container">
-                <Avatar {avatarUrl} />
+                {#if isSaved}
+                    <div class="saved-avatar"><Bookmark size={20} /></div>
+                {:else}
+                    <Avatar {avatarUrl} />
+                {/if}
                 {#if chatPreview.chat_type === ChatType.DM && isOnline}
                     <span class="online-dot" title={$_('chat_info.online')} />
                 {/if}
@@ -204,6 +262,15 @@
     </div>
     {#if chatPreview}
     <div class="header-right">
+        <button
+            class="menu-button"
+            on:click={() => dispatch('search')}
+            title={$_('chat_header.search_in_chat')}
+            aria-label={$_('chat_header.search_in_chat')}
+            type="button"
+        >
+            <Search size={20} />
+        </button>
         <div class="dropdown-container" on:click={toggleDropdown} on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleDropdown(); } }} tabindex="0" role="button" aria-label={$_('chat_header.more_options')}>
             <button class="menu-button" aria-label={$_('chat_header.more_options')}>
                 <MoreVertical size={20} />
@@ -221,11 +288,13 @@
     {/if}
 </div>
 
-<PollCreator 
-    isOpen={showPollCreator} 
-    onClose={handleClosePollCreator}
-    onCreate={handleCreatePoll}
-/>
+<Portal>
+    <CreatePollModal
+        open={showPollCreator}
+        on:close={handleClosePollCreator}
+        on:create={handleCreatePoll}
+    />
+</Portal>
 
 <style>
     .chat-header {
@@ -239,11 +308,15 @@
         display: flex;
         align-items: center;
         gap: 8px;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
     }
     
     .header-right {
         display: flex;
         align-items: center;
+        flex-shrink: 0;
     }
     
     .dropdown-container {
@@ -262,7 +335,7 @@
         background: transparent;
         color: var(--color-text);
         cursor: pointer;
-        transition: var(--transition);
+        transition: background-color var(--transition-fast), color var(--transition-fast);
         padding: 0;
     }
 
@@ -304,7 +377,7 @@
     }
     
     .dropdown-item:focus {
-        outline: 2px solid var(--color-primary);
+        outline: 2px solid var(--color-accent);
         outline-offset: -2px;
     }
     
@@ -316,26 +389,46 @@
         border-radius: 6px;
         cursor: pointer;
         transition: background-color 0.2s;
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
     }
     
+    .saved-avatar {
+        --avatar-radius: var(--radius-squircle, 22.7%);
+        width: 40px;
+        height: 40px;
+        border-radius: var(--avatar-radius);
+        background: var(--color-accent-soft);
+        color: var(--color-accent);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
     .avatar-container {
         position: relative;
+        --online-dot-size: 11px;
     }
     
     .online-dot {
         position: absolute;
-        bottom: -2px;
-        right: -2px;
-        width: 10px;
-        height: 10px;
+        bottom: calc(var(--online-dot-size) * -0.2);
+        right: calc(var(--online-dot-size) * -0.2);
+        width: var(--online-dot-size);
+        height: var(--online-dot-size);
         border-radius: 50%;
         background: var(--color-online);
-        border: 2px solid var(--color-bg-elevated);
+        border: var(--online-dot-border, 2px) solid var(--color-bg-elevated);
     }
     
     .chat-details {
         display: flex;
         flex-direction: column;
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
     }
     
     .chat-name {
@@ -345,6 +438,7 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        max-width: 100%;
     }
     
     .chat-status {
@@ -397,7 +491,7 @@
         background: transparent;
         color: var(--color-text);
         cursor: pointer;
-        transition: var(--transition);
+        transition: background-color var(--transition-fast), color var(--transition-fast);
     }
 
     .back-button:hover {

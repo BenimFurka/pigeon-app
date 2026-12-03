@@ -1,10 +1,12 @@
 import { createQuery } from '@tanstack/svelte-query';
 import { get } from 'svelte/store';
-import { makeRequest } from '$lib/api';
+import { makeRequest, ApiRequestError } from '$lib/api';
+import { chatKeys } from './chats';
 import { reactions } from '$lib/stores/reactions';
 import { loggedIn } from '$lib/stores/auth';
 import { storePollFromMessage } from '$lib/queries/polls';
-import { profileKeys } from './profile';
+import { getLocalMessages, isLocalMessage } from '$lib/pending-messages';
+import { profileKeys, type Profile } from './profile';
 import type { Message } from '$lib/types/models';
 import { queryClient } from '$lib/query';
 
@@ -32,8 +34,36 @@ function buildQueryString(params?: GetMessagesParams): string {
 }
 
 function getCurrentUserId(): number | null {
-  const profileData = queryClient.getQueryData(profileKeys.current()) as any;
+  const profileData = queryClient.getQueryData<Profile>(profileKeys.current());
   return profileData?.id || null;
+}
+
+export type MessageContextResult = {
+  messages: Message[];
+  targetId: number;
+};
+
+export async function fetchMessagesAround(
+  chatId: number,
+  messageId: number,
+  before = 50,
+  after = 0
+): Promise<MessageContextResult> {
+  const search = new URLSearchParams();
+  search.set('before', String(before));
+  search.set('after', String(after));
+
+  const res = await makeRequest<{ messages: Message[]; target_message_id: number }>(
+    `/chats/${chatId}/messages/${messageId}/context?${search.toString()}`,
+    null,
+    true,
+    'GET'
+  );
+  if (!res.data) throw new Error('No message context in response');
+  return {
+    messages: res.data.messages,
+    targetId: res.data.target_message_id,
+  };
 }
 
 export async function fetchMessages(chatId: number, params?: GetMessagesParams): Promise<Message[]> {
@@ -65,8 +95,69 @@ export async function fetchMessages(chatId: number, params?: GetMessagesParams):
   });
   
   reactions.set(newReactionsState);
-  
-  return res.data;
+
+  return isPaginated(params) ? res.data : mergeLocalMessages(chatId, res.data);
+}
+
+function isPaginated(params?: GetMessagesParams): boolean {
+  return typeof params?.before_id === 'number' || typeof params?.after_id === 'number';
+}
+
+export function mergeLocalMessages(chatId: number, serverMessages: Message[]): Message[] {
+  const local = getLocalMessages(chatId);
+  const cached = queryClient.getQueryData<Message[]>(messageKeys.list(chatId)) ?? [];
+  if (local.length === 0 && cached.length === 0) return serverMessages;
+
+  const serverById = new Map(serverMessages.map((m) => [m.id, m]));
+  const newestServerId = serverMessages.reduce((max, m) => (m.id > max ? m.id : max), 0);
+
+  const keep = new Map<number, Message>();
+  for (const message of local) {
+    if (message.id > 0 && serverById.has(message.id)) continue;
+    keep.set(message.id, message as Message);
+  }
+  for (const message of cached) {
+    if (keep.has(message.id)) continue;
+    if (isLocalMessage(message)) {
+      keep.set(message.id, message);
+      continue;
+    }
+    if (message.id > newestServerId) {
+      keep.set(message.id, message);
+      continue;
+    }
+    const serverCopy = serverById.get(message.id);
+    if (
+      serverCopy &&
+      message.edited_at &&
+      serverCopy.edited_at &&
+      message.edited_at > serverCopy.edited_at
+    ) {
+      keep.set(message.id, message);
+    }
+  }
+
+  if (keep.size === 0) return serverMessages;
+
+  const merged = [...serverMessages, ...keep.values()].sort(
+    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+  );
+  return merged;
+}
+
+export async function saveMessageToSaved(chatId: number, messageId: number): Promise<Message | null> {
+  const res = await makeRequest<Message>(
+    `/chats/${chatId}/messages/${messageId}/save`,
+    null,
+    true,
+    'POST'
+  );
+  const saved = res.data ?? null;
+  if (saved) {
+    queryClient.invalidateQueries({ queryKey: messageKeys.list(saved.chat_id) });
+    queryClient.invalidateQueries({ queryKey: chatKeys.previews() });
+  }
+  return saved;
 }
 
 export function useMessages(
@@ -78,6 +169,9 @@ export function useMessages(
     queryFn: async (): Promise<Message[]> => {
       return fetchMessages(chatId, options?.params);
     },
+    retry: (failureCount, error) =>
+      !(error instanceof ApiRequestError && (error.status === 403 || error.status === 404)) &&
+      failureCount < 3,
     staleTime: 60_000,
     gcTime: 1000 * 60 * 60 * 24 * 7,
     enabled: (options?.enabled !== false) && get(loggedIn),

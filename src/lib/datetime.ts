@@ -104,15 +104,15 @@ export function formatDateHeader(timestamp: string, format?: MessageFormatter): 
     
     const formatter = new Intl.DateTimeFormat(currentLocale, {
         day: 'numeric',
-        month: 'long'
+        month: 'long',
+        year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
     });
     
     return formatter.format(date);
 }
 
-export function formatMessageTime(timestamp: string, format?: MessageFormatter): string {
+export function formatMessageTime(timestamp: string, _format?: MessageFormatter): string {
     const date = new Date(timestamp);
-    const now = new Date();
     
     let currentLocale = 'en'; // fallback
     const unsubscribe = locale.subscribe((value: string | null | undefined) => {
@@ -129,7 +129,7 @@ export function formatMessageTime(timestamp: string, format?: MessageFormatter):
     return timeFormatter.format(date);
 }
 
-export function formatChatListTime(timestamp: string, format?: MessageFormatter): string {
+export function formatChatListTime(timestamp: string, _format?: MessageFormatter): string {
     const date = new Date(timestamp);
     const now = new Date();
     

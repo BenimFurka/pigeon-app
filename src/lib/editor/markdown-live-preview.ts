@@ -1,7 +1,8 @@
-import { ViewPlugin, ViewUpdate, Decoration, DecorationSet, EditorView } from '@codemirror/view';
+import type { ViewUpdate, DecorationSet} from '@codemirror/view';
+import { ViewPlugin, Decoration, EditorView } from '@codemirror/view';
 import { StateField, RangeSetBuilder } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
-import { CursorAnchorWidget, MathWidget, TableWidget, HorizontalRuleWidget } from './markdown-widgets';
+import { CursorAnchorWidget, MathWidget, TableWidget, HorizontalRuleWidget, CheckboxWidget } from './markdown-widgets';
 
 
 function hideMarkWidget(_markText: string): Decoration {
@@ -20,12 +21,11 @@ const heading2Style = Decoration.mark({ class: 'cm-md-h2' });
 const heading3Style = Decoration.mark({ class: 'cm-md-h3' });
 const heading4Style = Decoration.mark({ class: 'cm-md-h4' });
 const blockquoteStyle = Decoration.mark({ class: 'cm-md-blockquote' });
-const listMarkerStyle = Decoration.mark({ class: 'cm-md-list-marker' });
 const codeBlockStyle = Decoration.mark({ class: 'cm-md-code-block' });
 const linkStyle = Decoration.mark({ class: 'cm-md-link' });
 const hiddenMarkStyle = Decoration.mark({ class: 'cm-hidden-mark' });
 
-const INLINE_NODES: Record<string, { style: Decoration; markSize: number }> = {
+const INLINE_NODES: Partial<Record<string, { style: Decoration; markSize: number }>> = {
     'StrongEmphasis': { style: boldStyle, markSize: 2 },
     'Emphasis': { style: italicStyle, markSize: 1 },
     'Strikethrough': { style: strikeStyle, markSize: 2 },
@@ -34,7 +34,7 @@ const INLINE_NODES: Record<string, { style: Decoration; markSize: number }> = {
     'Underline': { style: underlineStyle, markSize: 2 },
 };
 
-const HEADING_NODES: Record<string, Decoration> = {
+const HEADING_NODES: Partial<Record<string, Decoration>> = {
     'ATXHeading1': heading1Style,
     'ATXHeading2': heading2Style,
     'ATXHeading3': heading3Style,
@@ -138,13 +138,23 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
                 return;
             }
 
-            if (type === 'ListItem') {
-                const line = view.state.doc.lineAt(from);
-                const listMatch = line.text.match(/^(\s*)([-*+]|\d+\.)\s/);
-                if (listMatch) {
-                    const markerStart = line.from + listMatch[1].length;
-                    const markerEnd = markerStart + listMatch[2].length + 1;
-                    ranges.push({ from: markerStart, to: markerEnd, decoration: listMarkerStyle });
+            if (type === 'Task') {
+                const doc = view.state.doc;
+                const line = doc.lineAt(from);
+                const taskMatch = line.text.match(/\[([ xX])\]\s*/);
+                if (taskMatch) {
+                    const markerStart = line.from + line.text.indexOf(taskMatch[0]);
+                    const markerEnd = markerStart + taskMatch[0].length;
+                    const cursorInMarker = isCursorInRange(view, markerStart, markerEnd);
+                    if (!cursorInMarker) {
+                        ranges.push({
+                            from: markerStart,
+                            to: markerEnd,
+                            decoration: Decoration.replace({
+                                widget: new CheckboxWidget(taskMatch[1] !== ' ')
+                            })
+                        });
+                    }
                 }
                 return;
             }
@@ -217,59 +227,6 @@ export const markdownLivePreview = ViewPlugin.fromClass(
     { decorations: (v) => v.decorations }
 );
 
-function buildBlockDecorations(view: EditorView): DecorationSet {
-    const ranges: { from: number; to: number; decoration: Decoration }[] = [];
-
-    syntaxTree(view.state).iterate({
-        enter: (node) => {
-            if (node.type.name === 'Table') {
-                const from = node.from;
-                const to = node.to;
-                const cursorInside = isCursorInRange(view, from, to);
-
-                if (!cursorInside) {
-                    const tableText = view.state.doc.sliceString(from, to);
-                    const dataRows = tableText.split('\n').filter(
-                        l => l.trim().startsWith('|') && !/^\|(\s*:?-+:?\s*\|)+\s*$/.test(l.trim())
-                    );
-                    if (dataRows.length > 0) {
-                        ranges.push({
-                            from,
-                            to,
-                            decoration: Decoration.replace({
-                                widget: new TableWidget(tableText),
-                                block: true
-                            })
-                        });
-                    }
-                }
-            }
-
-            if (node.type.name === 'HorizontalRule') {
-                const from = node.from;
-                const to = node.to;
-                const line = view.state.doc.lineAt(from);
-                const cursorOnLine = isCursorOnLine(view, line.from, line.to);
-                
-                if (!cursorOnLine) {
-                    ranges.push({
-                        from,
-                        to,
-                        decoration: Decoration.replace({
-                            widget: new HorizontalRuleWidget(),
-                            block: true
-                        })
-                    });
-                }
-            }
-        }
-    });
-
-    ranges.sort((a, b) => a.from - b.from || a.to - b.to);
-    const builder = new RangeSetBuilder<Decoration>();
-    for (const r of ranges) builder.add(r.from, r.to, r.decoration);
-    return builder.finish();
-}
 
 export const markdownBlockPreview = StateField.define<DecorationSet>({
     create(state) {
@@ -313,7 +270,7 @@ function buildBlockDecorationsFromState(state: import('@codemirror/state').Edito
                 const from = node.from;
                 const to = node.to;
                 const line = state.doc.lineAt(from);
-                const { from: selFrom, to: selTo } = state.selection.main;
+                const { from: selFrom } = state.selection.main;
                 const cursorOnLine = selFrom >= line.from && selFrom <= line.to;
                 
                 if (!cursorOnLine) {

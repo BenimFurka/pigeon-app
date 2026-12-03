@@ -1,10 +1,13 @@
 <script lang="ts">
     import { useChats } from '$lib/queries/chats';
-    import type { SearchResults } from '$lib/queries/search';
+    import SearchResultsList from '$lib/components/layout/SearchResultsList.svelte';
     import ChatElement from '$lib/components/shared/ChatElement.svelte';
     import { ChatType, type ChatPreview, type UserPublic } from '$lib/types/models';
     import { createEventDispatcher, onMount } from 'svelte';
+    import { cubicOut } from 'svelte/easing';
+    import type { TransitionConfig } from 'svelte/transition';
     import { chatNavigationTarget, clearChatOpenRequest } from '$lib/stores/chatNavigation';
+    import { requestMessageJump } from '$lib/stores/messageJump';
     import { _ } from 'svelte-i18n';
     import { queryClient } from '$lib/query';
     import { messageKeys } from '$lib/queries/messages';
@@ -12,13 +15,13 @@
     import { profileKeys } from '$lib/queries/profile';
     import { get } from 'svelte/store';
     import { loggedIn } from '$lib/stores/auth';
+    import { emptySearchView, type SearchViewState } from '$lib/utils/searchState';
 
+    import { apiErrorText } from '$lib/errors';
     // Props
     export let selectedChatId: number | null = null;
-    export let searchQuery: string = '';
-    export let searchResults: SearchResults | null = null;
-    export let isSearchLoading: boolean = false;
-    export let searchError: string | null = null;
+    export let searchView: SearchViewState = emptySearchView();
+    export let activeMessageId: number | null = null;
 
     // Event dispatcher
     const dispatch = createEventDispatcher<{ select: { chat: ChatPreview }; startDm: { user: UserPublic } }>();
@@ -35,17 +38,16 @@
     // Computed values
     $: chatList = Array.from(
         new Map(
-            ($chatsQuery?.data || []).map(chat => [chat.id, chat])
+            ($chatsQuery.data || []).map(chat => [chat.id, chat])
         ).values()
     ).sort((a, b) => {
         const aTime = new Date(a.last_message?.created_at || 0).getTime();
         const bTime = new Date(b.last_message?.created_at || 0).getTime();
         return bTime - aTime;
     });
-    $: isLoading = Boolean($chatsQuery?.isLoading);
-    $: error = $chatsQuery?.error ? String($chatsQuery.error) : null;
+    $: isLoading = Boolean($chatsQuery.isLoading);
+    $: error = $chatsQuery.error ? apiErrorText($chatsQuery.error) : null;
     $: hasCachedChats = chatList.length > 0;
-    $: searchActive = searchQuery.trim().length >= 2;
 
     // Reactive statements
     $: if (pendingChatId !== null && chatList.length) {
@@ -136,16 +138,16 @@
             }
 
             lastHandledRequestId = request.requestId;
-            const { chatId } = request;
+            const { chatId, messageId } = request;
             if (typeof chatId !== 'number') {
                 return;
             }
 
             pendingChatId = chatId;
-            trySelectChatById(chatId);
+            trySelectChatById(chatId, messageId);
         });
         return () => {
-            unsubscribeNavigation?.();
+            unsubscribeNavigation();
         };
     });
 
@@ -154,11 +156,36 @@
         dispatch('select', event.detail);
     }
 
-    function handleSearchChatSelect(chat: ChatPreview) {
+    function handleSearchSelect(event: CustomEvent<{ chat: ChatPreview; messageId?: number }>) {
+        const { chat, messageId } = event.detail;
+        if (messageId != null && selectedChatId != null && Number(chat.id) === Number(selectedChatId)) {
+            requestMessageJump(Number(chat.id), messageId);
+            return;
+        }
         dispatch('select', { chat });
+        if (messageId != null) {
+            requestMessageJump(Number(chat.id), messageId);
+        }
     }
 
-    function handleSearchUserSelect(user: UserPublic) {
+    const PANE_SHIFT = 40;
+    function slidePane(_node: Element, x: number): TransitionConfig {
+        return {
+            duration: prefersReducedMotion() ? 0 : 200,
+            easing: cubicOut,
+            css: (t) => `opacity: ${t}; transform: translateX(${(1 - t) * x}px);`,
+        };
+    }
+    function prefersReducedMotion(): boolean {
+        return (
+            typeof window !== 'undefined' &&
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        );
+    }
+
+    function handleSearchUserSelect(event: CustomEvent<{ user: UserPublic }>) {
+        const { user } = event.detail;
         const existing = chatList.find(
             (c) => c.chat_type === ChatType.DM && c.other_user?.id === user.id
         );
@@ -170,96 +197,34 @@
     }
 
     // Utility functions
-    function trySelectChatById(chatId: number) {
+    function trySelectChatById(chatId: number, messageId?: number) {
         const match = chatList.find((chat) => Number(chat.id) === chatId);
         if (match) {
             selectedChatId = Number(match.id);
             dispatch('select', { chat: match });
             pendingChatId = null;
             clearChatOpenRequest();
+            if (messageId != null) {
+                requestMessageJump(Number(match.id), messageId);
+            }
         }
-    }
-
-    function hasSearchResults(results: SearchResults | null): boolean {
-        if (!results) return false;
-        return Boolean(results.chats.length || results.users.length || results.messages.length);
     }
 </script>
 
 <div class="list">
-    {#if searchActive}
-        <div class="search-header">{$_('chat_list.search_results')} «{searchQuery}»</div>
-        {#if isSearchLoading}
-            <div class="loading">{$_('chat_list.searching')}</div>
-        {:else if searchError}
-            <div class="error">{searchError}</div>
-        {:else if !hasSearchResults(searchResults)}
-            <div class="empty">{$_('chat_list.nothing_found')}</div>
-        {:else}
-            {#if searchResults?.chats.length}
-                <div class="search-group">
-                    <div class="group-title">{$_('chat_list.chats')}</div>
-                    {#each searchResults.chats as chat (chat.id)}
-                        <button
-                            class={`search-card chat ${selectedChatId === Number(chat.id) ? 'active' : ''}`}
-                            type="button"
-                            on:click={() => handleSearchChatSelect(chat)}
-                        >
-                            <div class="card-header">
-                                <span class="card-title">{chat.name || `${$_('chat_list.chat')} #${chat.id}`}</span>
-                                <span class="badge">{chat.chat_type}</span>
-                            </div>
-                            {#if chat.description}
-                                <div class="card-subtitle">{chat.description}</div>
-                            {/if}
-                        </button>
-                    {/each}
-                </div>
-            {/if}
-
-            {#if searchResults?.users.length}
-                <div class="search-group">
-                    <div class="group-title">{$_('chat_list.users')}</div>
-                    {#each searchResults.users as user (user.id)}
-                        <button
-                            class="search-card user"
-                            type="button"
-                            on:click={() => handleSearchUserSelect(user)}
-                        >
-                            <div class="card-header">
-                                <span class="card-title">{user.name || user.username}</span>
-                                {#if user.is_bot}
-                                    <span class="badge alt">{$_('chat_list.bot')}</span>
-                                {/if}
-                            </div>
-                            <div class="card-subtitle muted">@{user.username}</div>
-                        </button>
-                    {/each}
-                </div>
-            {/if}
-
-            {#if searchResults?.messages.length}
-                <div class="search-group">
-                    <div class="group-title">{$_('chat_list.messages')}</div>
-                    {#each searchResults.messages as item (item.message.id)}
-                        <button
-                            class="search-card message"
-                            type="button"
-                            on:click={() => handleSearchChatSelect(item.chat)}
-                        >
-                            <div class="card-header">
-                                <span class="card-title">{item.chat.name || item.chat.other_user?.name}</span>
-                                <span class="badge">{new Date(item.message.created_at).toLocaleString()}</span>
-                            </div>
-                            <div class="card-subtitle muted">
-                                {item.sender.name || item.sender.username}: {item.message.content}
-                            </div>
-                        </button>
-                    {/each}
-                </div>
-            {/if}
-        {/if}
+    {#if searchView.active}
+        <div class="list-pane search-active" in:slidePane={PANE_SHIFT} out:slidePane={PANE_SHIFT}>
+            <SearchResultsList
+                view={searchView}
+                {selectedChatId}
+                {activeMessageId}
+                messagesOnly={searchView.chatOnly}
+                on:select={handleSearchSelect}
+                on:userSelect={handleSearchUserSelect}
+            />
+        </div>
     {:else}
+        <div class="list-pane" in:slidePane={-PANE_SHIFT} out:slidePane={-PANE_SHIFT}>
         {#if isLoading && !hasCachedChats}
             <div class="loading">{$_('chat_list.loading_chats')}</div>
         {:else if hasCachedChats}
@@ -275,20 +240,61 @@
         {:else}
             <div class="empty">{$_('chat_list.no_chats')}</div>
         {/if}
+        </div>
     {/if}
 </div>
 
 <style>
     .list {
+        position: relative;
         display: flex;
         flex-direction: column;
         flex: 1 1 0%;
-        min-height: 0; 
+        min-height: 0;
+        overflow: hidden;
+        color: var(--color-text);
+    }
+
+    .list-pane {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
-        margin: 5px;
-        color: var(--color-text);
-        padding: 2px;
+        scrollbar-width: thin;
+        scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+
+    .list-pane::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    .list-pane::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .list-pane::-webkit-scrollbar-thumb {
+        background: var(--scrollbar-thumb);
+        border-radius: 3px;
+        transition: background 0.2s ease;
+    }
+
+    .list-pane::-webkit-scrollbar-thumb:hover {
+        background: var(--scrollbar-thumb-hover);
+    }
+
+    .list-pane::-webkit-scrollbar-thumb:active {
+        background: var(--scrollbar-thumb-active);
+    }
+
+    .list-pane:hover {
+        scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+    }
+
+    .list-pane.search-active {
+        overflow: hidden;
     }
     
     .list::-webkit-scrollbar {
@@ -300,123 +306,42 @@
     }
     
     .list::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.2);
+        background: var(--scrollbar-thumb);
         border-radius: 3px;
         transition: background 0.2s ease;
     }
     
     .list::-webkit-scrollbar-thumb:hover {
-        background: rgba(255, 255, 255, 0.3);
+        background: var(--scrollbar-thumb-hover);
     }
     
     .list::-webkit-scrollbar-thumb:active {
-        background: rgba(255, 255, 255, 0.4);
+        background: var(--scrollbar-thumb-active);
     }
     
     .list {
         scrollbar-width: thin;
-        scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+        scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+
+    .list :global(.chat-element:last-child) {
+        border-bottom: none;
     }
     
     .list:hover {
-        scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+        scrollbar-color: var(--scrollbar-thumb-hover) transparent;
     }
     
-    .search-header {
-        padding: 10px 5px 0;
-        font-size: 0.85rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        opacity: 0.6;
-    }
-
-    .search-group {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        margin: 12px 0;
-    }
-
-    .group-title {
-        font-size: 0.9rem;
-        font-weight: 600;
-        opacity: 0.7;
-        padding: 0 5px;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-    }
-
-    .search-card {
-        border: none;
-        border-radius: var(--radius-md);
-        background: var(--color-bg-elevated);
-        color: var(--color-text);
-        padding: 12px;
-        text-align: left;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        cursor: pointer;
-        transition: var(--transition);
-    }
-
-    .search-card:hover {
-        filter: var(--hover-filter)
-    }
-
-    .search-card.active {
-        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
-    }
-
-    .card-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-    }
-
-    .card-title {
-        font-weight: 600;
-        font-size: 0.95rem;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .card-subtitle {
-        font-size: 0.85rem;
-        opacity: 0.75;
-        line-height: 1.35;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    .card-subtitle.muted {
-        opacity: 0.6;
-    }
-
-    .badge {
-        font-size: 0.72rem;
-        padding: 4px 8px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.06);
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        flex-wrap: nowrap;
-        white-space: nowrap;
-        overflow-y: hidden;
-        text-overflow: ellipsis;
-    }
-
-    .badge.alt {
-        background: var(--color-accent-soft)
-    }
-
     .loading, .error, .empty {
         padding: 20px;
         text-align: center;
         opacity: 0.6;
+    }
+
+    @media (max-width: 576px) {
+        .list-pane {
+            padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+        }
     }
     
     .error {

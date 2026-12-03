@@ -15,7 +15,7 @@ interface StatusHandler {
 }
 
 export class WebSocketService {
-  private static instance: WebSocketService;
+  private static instance: WebSocketService | undefined;
   private status: ConnectionStatus = 'disconnected';
   private token: string | null = null;
   private messageHandlers: Map<string, Set<MessageHandler>> = new Map();
@@ -28,6 +28,8 @@ export class WebSocketService {
   private browserSocket: WebSocket | null = null;
   private isDisposed = false;
   private isAuthenticated = false;
+  private outboundQueue: ClientMessage[] = [];
+  private static readonly MAX_OUTBOUND_QUEUE = 200;
 
   private constructor() {}
 
@@ -75,7 +77,6 @@ export class WebSocketService {
     this.clearListeners();
 
     const unlistenMessage = await listen('ws-message', (event) => {
-      console.log(event);
       this.handleMessage(event.payload as ServerMessage);
     });
 
@@ -101,16 +102,18 @@ export class WebSocketService {
     socket.onopen = () => {
       this.reconnectAttempts = 0;
       this.setStatus('connected');
-      this.sendBrowser({ type: 'authenticate', data: { token: `Bearer ${this.token}` } });
+      socket.send(JSON.stringify({ type: 'authenticate', data: { token: `Bearer ${this.token}` } }));
     };
 
     socket.onmessage = (event) => {
+      let message: ServerMessage;
       try {
-        const message = JSON.parse(event.data) as ServerMessage;
-        this.handleMessage(message);
-      } catch {
-        console.error('Failed to parse WebSocket message');
+        message = JSON.parse(event.data) as ServerMessage;
+      } catch (error) {
+        console.error('[WebSocket] Failed to parse incoming message', error);
+        return;
       }
+      this.handleMessage(message);
     };
 
     socket.onclose = () => {
@@ -134,6 +137,7 @@ export class WebSocketService {
   disconnect(): void {
     this.isDisposed = true;
     this.isAuthenticated = false;
+    this.outboundQueue = [];
     this.clearReconnectTimer();
     this.disconnectBrowser();
     this.clearListeners();
@@ -158,7 +162,26 @@ export class WebSocketService {
   }
 
   private sendBrowser(message: ClientMessage): void {
-    if (this.browserSocket?.readyState === WebSocket.OPEN) {
+    if (this.browserSocket?.readyState === WebSocket.OPEN && this.isAuthenticated) {
+      this.browserSocket.send(JSON.stringify(message));
+      return;
+    }
+    this.enqueueOutbound(message);
+  }
+
+  private enqueueOutbound(message: ClientMessage): void {
+    if (this.outboundQueue.length >= WebSocketService.MAX_OUTBOUND_QUEUE) {
+      this.outboundQueue.shift();
+      console.warn('[WebSocket] Outbound queue overflow, dropped oldest message');
+    }
+    this.outboundQueue.push(message);
+  }
+
+  private flushOutboundQueue(): void {
+    if (this.browserSocket?.readyState !== WebSocket.OPEN) return;
+    const queued = this.outboundQueue;
+    this.outboundQueue = [];
+    for (const message of queued) {
       this.browserSocket.send(JSON.stringify(message));
     }
   }
@@ -191,10 +214,16 @@ export class WebSocketService {
     if (message.type === 'authenticated') {
       this.isAuthenticated = true;
       console.log('[WebSocket] Authentication successful');
+      this.flushOutboundQueue();
     }
     const handlers = this.messageHandlers.get(message.type);
-    if (handlers) {
-      handlers.forEach((h) => h(message));
+    if (!handlers) return;
+    for (const handler of handlers) {
+      try {
+        handler(message);
+      } catch (error) {
+        console.error(`[WebSocket] Handler for "${message.type}" failed`, error);
+      }
     }
   }
 
@@ -247,6 +276,27 @@ export class WebSocketService {
     await this.send({
       type: 'unvote_poll',
       data: { message_id: messageId }
+    });
+  }
+
+  async pinMessage(chatId: number, messageId: number): Promise<void> {
+    await this.send({
+      type: 'pin_message',
+      data: { chat_id: chatId, message_id: messageId }
+    });
+  }
+
+  async unpinMessage(chatId: number, messageId: number): Promise<void> {
+    await this.send({
+      type: 'unpin_message',
+      data: { chat_id: chatId, message_id: messageId }
+    });
+  }
+
+  async viewMessage(chatId: number, messageId: number): Promise<void> {
+    await this.send({
+      type: 'view_message',
+      data: { chat_id: chatId, message_id: messageId }
     });
   }
 }

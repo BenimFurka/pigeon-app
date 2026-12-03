@@ -11,7 +11,7 @@ export interface SendMessageMessage {
         chat_id: number;
         content: string;
         reply_to?: number;
-        media?: import('./models').MessageMedia[];
+        media?: import('./models').OutboundMedia[];
     };
 }
 
@@ -77,6 +77,30 @@ export interface UnvotePollMessage {
     };
 }
 
+export interface PinMessageMessage {
+    type: 'pin_message';
+    data: {
+        chat_id: number;
+        message_id: number;
+    };
+}
+
+export interface UnpinMessageMessage {
+    type: 'unpin_message';
+    data: {
+        chat_id: number;
+        message_id: number;
+    };
+}
+
+export interface ViewMessageMessage {
+    type: 'view_message';
+    data: {
+        chat_id: number;
+        message_id: number;
+    };
+}
+
 export interface PingMessage {
     type: 'ping';
     data?: Record<string, never>;
@@ -98,6 +122,9 @@ export type ClientMessage =
     | MarkAsReadMessage
     | VotePollMessage
     | UnvotePollMessage
+    | PinMessageMessage
+    | UnpinMessageMessage
+    | ViewMessageMessage
     | PingMessage
     | GetOnlineListMessage;
 
@@ -117,6 +144,7 @@ export interface ErrorMessage {
     type: 'error';
     data: {
         message: string;
+        code?: string;
     };
 }
 
@@ -139,6 +167,25 @@ export interface MessageDeletedMessage {
     data: {
         message_id: number;
         chat_id: number;
+    };
+}
+
+export interface MessagePinnedMessage {
+    type: 'message_pinned';
+    data: {
+        chat_id: number;
+        message_id: number;
+        pinned_by: number;
+        message: import('./models').Message;
+    };
+}
+
+export interface MessageUnpinnedMessage {
+    type: 'message_unpinned';
+    data: {
+        chat_id: number;
+        message_id: number;
+        unpinned_by: number;
     };
 }
 
@@ -198,6 +245,16 @@ export interface MessageReadMessage {
     };
 }
 
+export interface MessageViewedMessage {
+    type: 'message_viewed';
+    data: {
+        chat_id: number;
+        message_id: number;
+        user_id: number;
+        views_count: number;
+    };
+}
+
 export interface AllMessagesReadMessage {
     type: 'all_messages_read';
     data: {
@@ -219,15 +276,16 @@ export interface PollVotedMessage {
     type: 'poll_voted';
     data: {
         chat_id: number;
-        poll_id: number;
-        voter_id: number;
+        message_id: number;
         option_ids: number[];
+        voter_id: number | null;
     };
 }
 
 export interface PollClosedMessage {
     type: 'poll_closed';
     data: {
+        chat_id: number;
         message_id: number;
     };
 }
@@ -239,7 +297,7 @@ export interface PollUpdatedMessage {
         poll: import('./models').Poll;
         options: import('./models').PollOption[];
         has_voted: boolean;
-        voter_id: number;
+        voter_id: number | null;
         user_voted_options: number[];
     };
 }
@@ -251,6 +309,8 @@ export type ServerMessage =
     | NewMessageMessage
     | MessageEditedMessage
     | MessageDeletedMessage
+    | MessagePinnedMessage
+    | MessageUnpinnedMessage
     | ReactionAddedMessage
     | ReactionRemovedMessage
     | UserOnlineMessage
@@ -258,6 +318,7 @@ export type ServerMessage =
     | OnlineListMessage
     | UserTypingMessage
     | MessageReadMessage
+    | MessageViewedMessage
     | AllMessagesReadMessage
     | PollCreatedMessage
     | PollVotedMessage

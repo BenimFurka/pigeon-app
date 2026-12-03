@@ -5,40 +5,48 @@
     import { loggedIn } from '$lib/stores/auth';
     import RightLayout from '$lib/components/layout/RightLayout.svelte';
     import Sidebar from '$lib/components/layout/Sidebar.svelte';
+    import BottomNav from '$lib/components/layout/BottomNav.svelte';
     import type { ChatPreview } from '$lib/types/models';
     import { ChatType } from '$lib/types/models';
     import { session } from '$lib/session';
     import '$lib/stores/window';
-    import '$lib/stores/accent';
     import '$lib/stores/connection';
-    import CreateChatForm from '$lib/components/forms/modals/CreateChatForm.svelte';
+    import CreateChatModal from '$lib/components/forms/modals/CreateChatModal.svelte';
     import SettingsModal from '$lib/components/forms/modals/SettingsModal.svelte';
+    import JoinByInviteModal from '$lib/components/forms/modals/JoinByInviteModal.svelte';
     import { softNavigate } from '$lib/utils/softNavigation';
     import { activeChatId } from '$lib/stores/activeChat';
+    import { requestChatOpen } from '$lib/stores/chatNavigation';
+    import { joinByInviteTarget } from '$lib/stores/invitePrompt';
+    import { takeInviteFromUrl } from '$lib/utils/invites';
+    import { extractUsernameParam } from '$lib/utils/userLinks';
+    import { requestProfileByUsername } from '$lib/stores/profilePrompt';
     import { hotkeys, matchesHotkey } from '$lib/stores/hotkeys';
-    import { initPWA } from '$lib/pwa'
-    
+
     let selectedChat: ChatPreview | null = null;
     let isMobile = false;
     let leftVisible = true;
     let rightVisible = true;
     let isCreateChatOpen = false;
-    let createChatPreset: { chatType?: ChatType; memberIds?: number[] } = {};
+    let createChatPreset: { chatType?: ChatType } = {};
     let swipeDeltaX = 0;
 
     let showSettingsModal = false;
 
+    let isJoinByInviteOpen = false;
+    let joinInviteCode = '';
+    let lastJoinRequestId = 0;
+    let pendingInviteFromUrl = '';
+    let pendingUserFromUrl = '';
+
     let initialized = false;
 
-    if (!initialized) {
-        initializeApp();
-    }
+    initializeApp();
 
     
     async function initializeApp() {
         try {
             await session.initialize();
-            console.log("Session initialized");
         } catch (error) {
             console.error("Error in initialization:", error);
         }
@@ -53,23 +61,45 @@
 
 
     onMount(() => {
-        initPWA();
         updateViewportState();
         const handleResize = () => {
-            const wasMobile = isMobile;
             updateViewportState();
         };
         window.addEventListener('resize', handleResize);
 
+        pendingInviteFromUrl = takeInviteFromUrl();
+        pendingUserFromUrl = takeUserFromUrl();
+
+        const unsubscribeJoin = joinByInviteTarget.subscribe((request) => {
+            if (!request || request.requestId === lastJoinRequestId) return;
+            lastJoinRequestId = request.requestId;
+            openJoinByInvite(request.code);
+        });
+
         const handleKeyDown = (event: KeyboardEvent) => {
             const target = event.target as HTMLElement | null;
-            const tag = target?.tagName?.toLowerCase();
+            const tag = target?.tagName.toLowerCase();
             const isTypingTarget =
                 tag === 'input' || tag === 'textarea' || target?.isContentEditable;
 
             if (matchesHotkey(event, $hotkeys.toggle_settings)) {
                 event.preventDefault();
                 showSettingsModal = !showSettingsModal;
+                return;
+            }
+
+            if (matchesHotkey(event, $hotkeys.focus_search)) {
+                event.preventDefault();
+                const fields = Array.from(
+                    document.querySelectorAll<HTMLInputElement>('.search-input-field')
+                );
+                const visibleField = fields.find((el) => {
+                    if (el.closest('.mobile-hidden')) return false;
+                    const layer = el.closest('.bar-layer');
+                    if (layer && !layer.classList.contains('active')) return false;
+                    return true;
+                });
+                visibleField?.focus();
                 return;
             }
 
@@ -80,8 +110,8 @@
         
         return () => {
             window.removeEventListener('resize', handleResize);
-    
             window.removeEventListener('keydown', handleKeyDown);
+            unsubscribeJoin();
         };
     });
 
@@ -120,7 +150,7 @@
         showSettingsModal = false;
     }
 
-    function openCreateChat(preset?: { chatType?: ChatType; memberIds?: number[] }) {
+    function openCreateChat(preset?: { chatType?: ChatType }) {
         createChatPreset = preset ? { ...preset } : {};
         isCreateChatOpen = true;
     }
@@ -135,6 +165,43 @@
         isCreateChatOpen = false;
         softNavigate(`/chats/${chat.id}`);
     }
+
+    function takeUserFromUrl(): string {
+        if (typeof window === 'undefined') return '';
+
+        const username = extractUsernameParam(window.location.search);
+        if (!username) return '';
+
+        const url = new URL(window.location.href);
+        url.searchParams.delete('u');
+        url.searchParams.delete('user');
+        window.history.replaceState({}, '', url.toString());
+        return username;
+    }
+
+    function openJoinByInvite(code: string = '') {
+        joinInviteCode = typeof code === 'string' ? code : '';
+        isJoinByInviteOpen = true;
+    }
+
+    function closeJoinByInvite() {
+        isJoinByInviteOpen = false;
+        joinInviteCode = '';
+    }
+
+    function handleJoinedViaInvite(event: CustomEvent<{ chatId: number }>) {
+        requestChatOpen(event.detail.chatId);
+    }
+
+    $: if (initialized && $loggedIn && pendingInviteFromUrl) {
+        openJoinByInvite(pendingInviteFromUrl);
+        pendingInviteFromUrl = '';
+    }
+
+    $: if (initialized && $loggedIn && pendingUserFromUrl) {
+        requestProfileByUsername(pendingUserFromUrl);
+        pendingUserFromUrl = '';
+    }
 </script>
 
 {#if initialized && $loggedIn}
@@ -144,16 +211,16 @@
                 isSettingsOpen={showSettingsModal}
                 onOpenSettings={openSettings}
                 onOpenCreateChat={openCreateChat}
+                onOpenJoinByInvite={openJoinByInvite}
             />
         {/if}
         <LeftLayout
-            onOpenSettings={openSettings}
-            isSettingsOpen={showSettingsModal}
             isMobile={isMobile}
             isVisible={leftVisible}
             selectedChatId={selectedChat?.id ?? null}
             on:select={handleChatSelect}
             onOpenCreateChat={openCreateChat}
+            onOpenJoinByInvite={openJoinByInvite}
             {swipeDeltaX}
         />
         <RightLayout
@@ -166,14 +233,23 @@
             on:swipeMove={handleSwipeMove}
             on:swipeEnd={handleSwipeEnd}
         />
+        {#if isMobile && !selectedChat}
+            <BottomNav onOpenSettings={openSettings} settingsOpen={showSettingsModal} />
+        {/if}
     </main>
 
-    <CreateChatForm
-        isOpen={isCreateChatOpen}
+    <CreateChatModal
+        open={isCreateChatOpen}
         initialChatType={createChatPreset.chatType ?? ChatType.GROUP}
-        initialMemberIds={createChatPreset.memberIds ?? []}
         on:created={handleChatCreated}
         on:close={closeCreateChat}
+    />
+
+    <JoinByInviteModal
+        open={isJoinByInviteOpen}
+        initialCode={joinInviteCode}
+        on:close={closeJoinByInvite}
+        on:joined={handleJoinedViaInvite}
     />
 {:else}
     <main class="auth">
@@ -184,33 +260,9 @@
 <SettingsModal
   open={showSettingsModal}
   on:close={closeSettingsModal}
-  zIndex={1300}
 />
 
-<button id="install-pwa" class="install-pwa-button">
-    Install Pigeon
-</button>
-
 <style>
-	:global(body) {
-		font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
-		display: flex;
-		color: var(--color-text);
-		background: var(--color-bg);
-		overflow: hidden;
-		transition: var(--transition);
-		scroll-behavior: auto;
-		scrollbar-width: none;
-	}
-
-	:global(body)::-webkit-scrollbar {
-		display: none;
-	}
-
-	* {
-		box-sizing: border-box; 
-	}
-
 	.app {
 		display: flex;
 		width: 100%;
@@ -246,19 +298,4 @@
 		width: 100%
 	}
 
-    .install-pwa-button {
-        position: fixed;
-        right: 16px;
-        bottom: 16px;
-        padding: 10px 16px;
-        border-radius: 999px;
-        background: var(--color-accent);
-        color: var(--color-button-text);
-        border: none;
-        cursor: pointer;
-        font-size: 14px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-        display: none;
-        z-index: 1400;
-    }
 </style>

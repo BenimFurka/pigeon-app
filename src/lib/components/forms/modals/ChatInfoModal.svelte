@@ -10,12 +10,13 @@
     import { createMutation, useQueryClient } from '@tanstack/svelte-query';
     import { chatKeys } from '$lib/queries/chats';
     import { _, format } from 'svelte-i18n';
-    import { Settings } from 'lucide-svelte';
+    import { Link2 } from 'lucide-svelte';
+    import { Permission, hasPermission, hasAnyPermission } from '$lib/utils/permissions';
 
     // Props
     export let chat: Chat;
     export let chatPreview: ChatPreview;
-    export let isOpen = false;
+    export let open: boolean = false;
 
     // Event dispatcher
     const dispatch = createEventDispatcher<{
@@ -23,6 +24,7 @@
         edit: { chat: any };
         back: void;
         manageMembers: void;
+        invite: void;
         userClick: { user: any };
     }>();
 
@@ -34,9 +36,9 @@
     // Mutations
     const leaveChatMutation = createMutation({
         mutationFn: async () => {
-            const { makeRequest } = await import('$lib/api');
+            const { makeRequest, ApiRequestError } = await import('$lib/api');
             const res = await makeRequest(`/chats/${chat.id}/members/${currentUser?.id}`, null, true, 'DELETE');
-            if ((res as any).error) throw new Error((res as any).error.message || $_('chat_info.leave_chat_error'));
+            if ((res as any).error) { const e = (res as any).error; throw new ApiRequestError(e?.message || $_('chat_info.leave_chat_error'), 'http', e?.code, e?.key); }
             return true;
         },
         onSuccess: () => {
@@ -56,33 +58,34 @@
     let onlineCount = 0;
     let memberCountDisplay = 0;
     let myMembership: ChatMember | undefined;
-    let presenceState: Record<number, PresenceRecord> = {}; 
+    let presenceState: Partial<Record<number, PresenceRecord>> = {}; 
 
     // Reactive statements
-    $: currentUser = $currentUserQuery?.data || null;
-    $: avatarUrl = chatPreview?.chat_type === ChatType.DM 
+    $: currentUser = $currentUserQuery.data || null;
+    $: avatarUrl = chatPreview.chat_type === ChatType.DM 
         ? chatPreview.other_user?.avatar_url 
-        : chatPreview?.avatar_url;
-    $: displayName = chatPreview?.chat_type === ChatType.DM
+        : chatPreview.avatar_url;
+    $: displayName = chatPreview.chat_type === ChatType.DM
         ? chatPreview.other_user?.name
-        : chatPreview?.name;
-    $: presenceState = $presenceStore ?? {};
-    $: members = chat?.members ?? [];
+        : chatPreview.name;
+    $: presenceState = $presenceStore;
+    $: members = chat.members;
     $: myMembership = currentUser ? members.find((member) => member.user_id === currentUser.id) : undefined;
-    $: canEditChat = Boolean(myMembership?.can_manage_chat || chat?.owner_id === currentUser?.id);
-    $: canManageMembers = Boolean(myMembership?.can_manage_members || chat?.owner_id === currentUser?.id);
-    $: showMembersSectionForChannel = chat?.chat_type === ChatType.CHANNEL && canManageMembers;
+    $: canEditChat = Boolean(chat.owner_id === currentUser?.id || (myMembership && hasPermission(myMembership.permissions, Permission.CHANGE_CHAT_INFO)));
+    $: canManageMembers = Boolean(chat.owner_id === currentUser?.id || (myMembership && hasAnyPermission(myMembership.permissions, Permission.ADD_MEMBERS | Permission.REMOVE_MEMBERS | Permission.BAN_MEMBERS | Permission.MANAGE_PERMISSIONS)));
+    $: canInvite = Boolean(chat.owner_id === currentUser?.id || (myMembership && hasPermission(myMembership.permissions, Permission.MANAGE_INVITES)));
+    $: showMembersSectionForChannel = chat.chat_type === ChatType.CHANNEL && canManageMembers;
     $: onlineCount = members.reduce((count, member) => {
         return count + (isMemberOnline(member.user_id) ? 1 : 0);
     }, 0);
-    $: memberCountDisplay = members.length || chat?.member_count || 0;
-    $: modalTitle = chat?.chat_type === ChatType.DM 
+    $: memberCountDisplay = members.length || chat.member_count || 0;
+    $: modalTitle = chat.chat_type === ChatType.DM 
         ? $_('chat_info.user_info')
-        : chat?.chat_type === ChatType.GROUP 
+        : chat.chat_type === ChatType.GROUP 
         ? $_('chat_info.group_info')
         : $_('chat_info.channel_info');
     
-    $: if (chat?.chat_type === ChatType.DM && chatPreview.other_user?.id) {
+    $: if (chat.chat_type === ChatType.DM && chatPreview.other_user?.id) {
         const record = getPresenceRecord(chatPreview.other_user.id);
         isOnline = Boolean(record?.online);
         const lastSeenAt = record?.lastSeenAt || chatPreview.other_user.last_seen_at;
@@ -103,6 +106,10 @@
     
     function handleManageMembers() {
         dispatch('manageMembers');
+    }
+
+    function handleInvite() {
+        dispatch('invite');
     }
     
     function handleUserClick(event: CustomEvent) {
@@ -134,23 +141,23 @@
 </script>
 
 <Modal
-    open={isOpen}
+    open={open}
     title={modalTitle}
     showBack={false}
     showEdit={canEditChat}
-    maxWidth="500px"
+    maxWidth="480px"
     on:close={handleClose}
     on:edit={handleEdit}
 >
-    <div class="content">
-        <div class="chat-avatar-container">
-            <Avatar avatarUrl={avatarUrl} size={120} />
+    <div class="modal-content">
+        <div class="avatar-profile-container">
+            <Avatar avatarUrl={avatarUrl} size={96} />
             {#if chat.chat_type === ChatType.DM && isOnline}
                 <span class="online-dot" title={$_('chat_info.online')} />
             {/if}
         </div>
-        <div class="chat-info-section">
-            <h3 class="chat-name">{displayName}</h3>
+        <div class="user-info-section">
+            <h3 class="user-name">{displayName}</h3>
             {#if chat.chat_type === ChatType.DM}
                 {#if lastSeenText}
                     <div class="status-text" class:online={isOnline}>
@@ -167,24 +174,32 @@
             
             {:else if chat.chat_type === ChatType.GROUP}
                 <div class="member-count">
-                    {memberCountDisplay} {$_('chat_info.members')} • {onlineCount} {$_('chat_info.online')}
+                    {$format('chat_info.members', { values: { count: memberCountDisplay } })} • {onlineCount} {$_('chat_info.online_lower')}
                 </div>
                 
                 {#if chat.description}
-                    <div class="description">
+                    <div class="bio">
                         <h4>{$_('chat_info.description')}</h4>
                         <p>{chat.description}</p>
                     </div>
                 {/if}
             
-            <div class="chat-info-group">
-                <div class="group-header">
+            <div class="modal-group chat-info-group flat">
+                <div class="modal-group-header group-header">
                     <span>{$_('chat_info.members_title')}</span>
-                    {#if canManageMembers}
-                        <button class="btn text small" on:click={handleManageMembers}>
-                            {$_('chat_info.add_member')}
-                        </button>
-                    {/if}
+                    <div class="group-header-actions">
+                        {#if canInvite}
+                            <button class="btn text small" on:click={handleInvite}>
+                                <Link2 size={14} />
+                                {$_('chat_info.invite_link')}
+                            </button>
+                        {/if}
+                        {#if canManageMembers}
+                            <button class="btn text small" on:click={handleManageMembers}>
+                                {$_('chat_info.add_member')}
+                            </button>
+                        {/if}
+                    </div>
                 </div>
                 
                 <div class="members-list">
@@ -201,44 +216,44 @@
             </div>
             
             {#if myMembership && chat.owner_id !== currentUser?.id}
-                <div class="chat-info-group">
-                    <div class="group-header">
-                        <Settings size={18} />
-                        <span>{$_('chat_info.actions')}</span>
-                    </div>
-                    <div class="leave-chat-section">
-                        <button 
-                            class="btn text small"
-                            on:click={handleLeaveChat}
-                            disabled={$leaveChatMutation.isPending}
-                            style="color: var(--color-danger);"
-                        >
-                            {$_('chat_info.leave_group')}
-                        </button>
-                    </div>
-                </div>
+                <button
+                    type="button"
+                    class="modal-action-row leave-chat-action danger"
+                    on:click={handleLeaveChat}
+                    disabled={$leaveChatMutation.isPending}
+                >
+                    {$_('chat_info.leave_group')}
+                </button>
             {/if}
             
         {:else if chat.chat_type === ChatType.CHANNEL}
             <div class="subscriber-count">
-                {chat.member_count || 0} {$_('chat_info.subscribers')}
+                {$format('chat_info.subscribers', { values: { count: chat.member_count || 0 } })}
             </div>
             
             {#if chat.description}
-                <div class="description">
+                <div class="bio">
                     <h4>{$_('chat_info.description')}</h4>
                     <p>{chat.description}</p>
                 </div>
             {/if}
 
             {#if showMembersSectionForChannel}
-                <div class="chat-info-group">
-                    <div class="group-header">
-                        <span>{$_('chat_info.members_title')}</span>
+            <div class="modal-group chat-info-group flat">
+                <div class="modal-group-header group-header">
+                    <span>{$_('chat_info.members_title')}</span>
+                    <div class="group-header-actions">
+                        {#if canInvite}
+                            <button class="btn text small" on:click={handleInvite}>
+                                <Link2 size={14} />
+                                {$_('chat_info.invite_link')}
+                            </button>
+                        {/if}
                         <button class="btn text small" on:click={handleManageMembers}>
                             {$_('chat_info.manage_members')}
                         </button>
                     </div>
+                </div>
                     
                     <div class="members-list">
                         {#each members as member (member.user_id)}
@@ -255,83 +270,69 @@
             {/if}
 
             {#if myMembership && chat.owner_id !== currentUser?.id}
-                <div class="chat-info-group">
-                    <div class="group-header">
-                        <Settings size={18} />
-                        <span>{$_('chat_info.actions')}</span>
-                    </div>
-                    <div class="leave-chat-section">
-                        <button 
-                            class="btn text small"
-                            on:click={handleLeaveChat}
-                            disabled={$leaveChatMutation.isPending}
-                            style="color: var(--color-danger);"
-                        >
-                            {$_('chat_info.leave_channel')}
-                        </button>
-                    </div>
-                </div>
+                <button
+                    type="button"
+                    class="modal-action-row leave-chat-action danger"
+                    on:click={handleLeaveChat}
+                    disabled={$leaveChatMutation.isPending}
+                >
+                    {$_('chat_info.leave_channel')}
+                </button>
             {/if}
         {/if}
+    </div>
     </div>
 </Modal>
 
 <style lang="scss">
-    @import '../../../../styles/components/modal';
-
-    .content {
-        @extend .modal-content;
+    .avatar-profile-container {
+        --avatar-size-profile: 96px;
+        --online-dot-size: 14px;
     }
 
     .chat-info-group {
-        @extend .modal-group;
-        margin-top: 16px;
+        text-align: left;
+    }
+
+    .chat-info-group.flat {
+        padding: 0;
+        background: transparent;
     }
 
     .group-header {
-        @extend .modal-group-header;
         justify-content: space-between;
     }
-    
-    .chat-avatar-container {
-        @extend .avatar-profile-container;
+
+    .group-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
     }
-    
-    .online-dot {
-        @extend .online-dot;
+
+    .group-header-actions :global(.btn.text) {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
     }
-    
-    .chat-info-section {
-        @extend .user-info-section;
+
+    .group-header-actions .btn {
+        margin: 0;
+        min-width: 0;
+        min-height: 0;
+        padding: 4px 8px;
     }
-    
-    .chat-name {
-        @extend .user-name;
+
+    .leave-chat-action {
+        margin-top: 8px;
+        color: var(--color-danger);
     }
-    
-    .status-text {
-        @extend .status-text;
-    }
-    
-    .bio,
-    .description {
-        @extend .bio;
-    }
-    
-    .members-list {
-        @extend .members-list;
-        margin-top: 24px;
-    }
-    
-    .leave-chat-section {
-        text-align: center;
-        margin-top: 24px;
-    }
-    
+
     .member-count,
     .subscriber-count {
         color: var(--color-text-muted);
-        margin-bottom: 16px;
-        font-size: 0.95rem;
+        margin-bottom: 8px;
+        font-size: 0.9rem;
     }
 </style>

@@ -40,7 +40,7 @@
                 {style}
                 {disabled}
                 on:change={onChange}
-                class="text-select"
+                class="text-select form-field"
             />
         {:else if type === 'password'}
             <input
@@ -53,7 +53,7 @@
                 {style}
                 {disabled}
                 on:change={onChange}
-                class="text-select"
+                class="text-select form-field"
             />
         {:else if type === 'email'}
             <input
@@ -66,7 +66,7 @@
                 {style}
                 {disabled}
                 on:change={onChange}
-                class="text-select"
+                class="text-select form-field"
             />
         {:else if type === 'select'}
             <select
@@ -76,7 +76,7 @@
                     style={style}
                     disabled={disabled}
                     on:change={onChange}
-                    class="text-select"
+                    class="text-select form-field"
             >
                 {#if placeholder}<option value="">{placeholder}</option>{/if}
                 {#each options as option}
@@ -105,24 +105,12 @@
     }
 
     select, input:not([type="checkbox"]) {
-  		box-sizing: border-box;
-        background: var(--color-bg-elevated);
-        border: none;
-        border-radius: var(--radius-sm);
-        color: var(--color-text);
-        font-size: 14px;
-        outline: none;
-        padding-left: 8px;
-        margin: auto;
-        transition: var(--transition);
-        width: 100%;
         height: 40px;
+        margin: auto;
     }
 
     select:focus, input:focus {
         outline: none;
-        box-shadow: 0 0 0 2px var(--color-accent-soft);
-        border-color: var(--color-accent);
     }
 
     input::placeholder {

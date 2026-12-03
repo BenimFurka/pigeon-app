@@ -10,10 +10,13 @@
     import { ChatType } from '$lib/types/models';
     import { session } from '$lib/session';
     import '$lib/stores/window';
-    import CreateChatForm from '$lib/components/forms/modals/CreateChatForm.svelte';
+    import CreateChatModal from '$lib/components/forms/modals/CreateChatModal.svelte';
+    import JoinByInviteModal from '$lib/components/forms/modals/JoinByInviteModal.svelte';
     import SettingsModal from '$lib/components/forms/modals/SettingsModal.svelte';
     import { requestChatOpen } from '$lib/stores/chatNavigation';
     import { activeChatId } from '$lib/stores/activeChat';
+    import { joinByInviteTarget } from '$lib/stores/invitePrompt';
+    import { takeInviteFromUrl } from '$lib/utils/invites';
     import { onMount } from 'svelte';
     
     let selectedChat: ChatPreview | null = null;
@@ -21,20 +24,22 @@
     let leftVisible = true;
     let rightVisible = true;
     let isCreateChatOpen = false;
-    let createChatPreset: { chatType?: ChatType; memberIds?: number[] } = {};
+    let createChatPreset: { chatType?: ChatType } = {};
     let swipeDeltaX = 0;
+
+    let isJoinByInviteOpen = false;
+    let joinInviteCode = '';
+    let lastJoinRequestId = 0;
+    let pendingInviteFromUrl = '';
 
     let showSettingsModal = false;
     let initialized = false;
 
-    if (!initialized) {
-        initializeApp();
-    }
+    initializeApp();
 
     async function initializeApp() {
         try {
             await session.initialize();
-            console.log("Session initialized");
         } catch (error) {
             console.error("Error in initialization:", error);
         }
@@ -63,6 +68,14 @@
         };
         window.addEventListener('resize', handleResize);
 
+        pendingInviteFromUrl = takeInviteFromUrl();
+
+        const unsubscribeJoin = joinByInviteTarget.subscribe((request) => {
+            if (!request || request.requestId === lastJoinRequestId) return;
+            lastJoinRequestId = request.requestId;
+            openJoinByInvite(request.code);
+        });
+
         const handleKeyDown = (event: { ctrlKey: any; code: string; key: string; preventDefault: () => void; }) => {
             if (event.ctrlKey && (event.code === 'Backquote' || event.key === '`')) {
                 event.preventDefault();
@@ -76,6 +89,7 @@
         return () => {
             window.removeEventListener('resize', handleResize);
             window.removeEventListener('keydown', handleKeyDown);
+            unsubscribeJoin();
         };
     });
 
@@ -114,7 +128,7 @@
         showSettingsModal = false;
     }
 
-    function openCreateChat(preset?: { chatType?: ChatType; memberIds?: number[] }) {
+    function openCreateChat(preset?: { chatType?: ChatType }) {
         createChatPreset = preset ? { ...preset } : {};
         isCreateChatOpen = true;
     }
@@ -129,6 +143,25 @@
         isCreateChatOpen = false;
         softNavigate(`/chats/${chat.id}`);
     }
+
+    function openJoinByInvite(code: string = '') {
+        joinInviteCode = typeof code === 'string' ? code : '';
+        isJoinByInviteOpen = true;
+    }
+
+    function closeJoinByInvite() {
+        isJoinByInviteOpen = false;
+        joinInviteCode = '';
+    }
+
+    function handleJoinedViaInvite(event: CustomEvent<{ chatId: number }>) {
+        requestChatOpen(event.detail.chatId);
+    }
+
+    $: if (initialized && $loggedIn && pendingInviteFromUrl) {
+        openJoinByInvite(pendingInviteFromUrl);
+        pendingInviteFromUrl = '';
+    }
 </script>
 
 {#if initialized && $loggedIn}
@@ -138,16 +171,16 @@
                 isSettingsOpen={showSettingsModal}
                 onOpenSettings={openSettings}
                 onOpenCreateChat={openCreateChat}
+                onOpenJoinByInvite={openJoinByInvite}
             />
         {/if}
         <LeftLayout
-            onOpenSettings={openSettings}
-            isSettingsOpen={showSettingsModal}
-            isMobile={isMobile}
+                        isMobile={isMobile}
             isVisible={leftVisible}
             selectedChatId={selectedChat?.id ?? null}
             on:select={handleChatSelect}
             onOpenCreateChat={openCreateChat}
+            onOpenJoinByInvite={openJoinByInvite}
             {swipeDeltaX}
         />
         <RightLayout
@@ -163,12 +196,18 @@
     
     </main>
 
-    <CreateChatForm
-        isOpen={isCreateChatOpen}
+    <CreateChatModal
+        open={isCreateChatOpen}
         initialChatType={createChatPreset.chatType ?? ChatType.GROUP}
-        initialMemberIds={createChatPreset.memberIds ?? []}
         on:created={handleChatCreated}
         on:close={closeCreateChat}
+    />
+
+    <JoinByInviteModal
+        open={isJoinByInviteOpen}
+        initialCode={joinInviteCode}
+        on:close={closeJoinByInvite}
+        on:joined={handleJoinedViaInvite}
     />
 {:else}
     <main class="auth">
@@ -179,29 +218,9 @@
 <SettingsModal
   open={showSettingsModal}
   on:close={closeSettingsModal}
-  zIndex={1300}
 />
 
 <style>
-	:global(body) {
-		font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
-		display: flex;
-		color: var(--color-text);
-		background: var(--color-bg);
-		overflow: hidden;
-		transition: var(--transition);
-		scroll-behavior: auto;
-		scrollbar-width: none;
-	}
-
-	:global(body)::-webkit-scrollbar {
-		display: none;
-	}
-
-	* {
-		box-sizing: border-box; 
-	}
-
 	.app {
 		display: flex;
 		width: 100%;

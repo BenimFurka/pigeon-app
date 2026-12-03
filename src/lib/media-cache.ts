@@ -1,4 +1,5 @@
 import { getServerUrl } from '$lib/config';
+import { getIsTauriEnvironment } from '$lib/tauri-env';
 
 const CACHE_NAME = 'pigeon-media-v1';
 const MAX_CACHE_ENTRIES = 400;
@@ -97,6 +98,22 @@ export async function resolveMediaUrl(
       throw new Error('Media unavailable offline');
     }
 
+    const isTauri = await getIsTauriEnvironment();
+    if (isTauri) {
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const bytes = await invoke<number[]>('download_media', {
+          options: { url: absolute }
+        });
+        const blob = new Blob([new Uint8Array(bytes)]);
+        const objectUrl = URL.createObjectURL(blob);
+        memoryObjectUrls.set(absolute, objectUrl);
+        return objectUrl;
+      } catch (err) {
+        throw new Error(err instanceof Error ? err.message : 'Failed to fetch media');
+      }
+    }
+
     let response: Response;
     try {
       response = await fetch(absolute);
@@ -111,7 +128,7 @@ export async function resolveMediaUrl(
     const contentLength = Number(response.headers.get('content-length') || 0);
     const shouldCache = cache && (contentLength === 0 || contentLength <= MAX_FILE_BYTES);
 
-    if (shouldCache && cache) {
+    if (shouldCache) {
       try {
         await cache.put(absolute, response.clone());
         void touchLru(cache, absolute);

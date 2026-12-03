@@ -24,7 +24,7 @@
     let profile: UserPublic | null = null;
 
     // Computed values
-    $: profile = $profileQuery?.data || null;
+    $: profile = $profileQuery.data || null;
     $: avatarUrl = profile?.avatar_url ?? null;
     $: displayName = profile?.name || profile?.username || `${$_('member_list.user')} #${userId}`;
     $: username = profile?.username ? `@${profile.username}` : null;
@@ -47,7 +47,7 @@
 >
     <div class="member-main">
         <div class="avatar-wrapper">
-            <Avatar {avatarUrl} size="small" />
+            <Avatar {avatarUrl} size={40} />
             {#if isOnline}
                 <span class="online-dot" title={$_('chat_info.online')}></span>
             {/if}
@@ -59,14 +59,15 @@
                     <span class="username">{username}</span>
                 {/if}
                 {#if role}
-                    <span class="chip role">{role}</span>
+                    <span class="meta-part role">{role}</span>
                 {/if}
                 {#if statusText}
-                    <span class="chip status {isOnline ? 'online' : ''}">{statusText}</span>
+                    <span class="meta-part status" class:online={isOnline}>{statusText}</span>
                 {/if}
             </div>
         </div>
     </div>
+    <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
     <div class="member-actions" on:click|stopPropagation>
         <slot name="actions" />
     </div>
@@ -77,12 +78,17 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        box-sizing:border-box;
+        box-sizing: border-box;
         gap: 12px;
         width: 100%;
-        padding: 8px;
-        border-radius: var(--radius-sm);
-        background-color: var(--color-bg-elevated);
+        padding: 8px 12px;
+        border-radius: 0;
+        background-color: transparent;
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .member-item:last-child {
+        border-bottom: none;
     }
     
     .member-item.clickable {
@@ -97,24 +103,25 @@
     .member-main {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 10px;
         flex: 1;
         min-width: 0;
     }
 
     .avatar-wrapper {
         position: relative;
+        --online-dot-size: 11px;
     }
 
     .online-dot {
         position: absolute;
-        right: -2px;
-        bottom: -2px;
-        width: 10px;
-        height: 10px;
+        right: calc(var(--online-dot-size) * -0.2);
+        bottom: calc(var(--online-dot-size) * -0.2);
+        width: var(--online-dot-size);
+        height: var(--online-dot-size);
         border-radius: 50%;
         background: var(--color-online);
-        border: 2px solid var(--color-bg-elevated);
+        border: var(--online-dot-border, 2px) solid var(--color-bg-elevated);
     }
 
     .member-text {
@@ -128,6 +135,7 @@
     }
 
     .name {
+        font-size: 0.95rem;
         font-weight: 600;
         color: var(--color-text);
         white-space: nowrap;
@@ -138,12 +146,14 @@
     .meta {
         display: flex;
         align-items: center;
-        gap: 8px;
-        font-size: 0.85rem;
+        gap: 6px;
+        font-size: 0.8rem;
         color: var(--color-text-muted);
         flex-wrap: nowrap;
         white-space: nowrap;
-        overflow-y: hidden;
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
         text-overflow: ellipsis;
     }
 
@@ -151,31 +161,31 @@
         opacity: 0.8;
     }
 
-    .chip {
+     .meta-part {
         display: inline-flex;
         align-items: center;
-        padding: 2px 8px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.06);
-        font-size: 0.75rem;
-        text-transform: lowercase;
     }
 
-    .chip.role {
-        background: rgba(125, 105, 255, 0.15);
+    .meta-part + .meta-part::before {
+        content: '·';
+        margin: 0 4px;
+        opacity: 0.5;
+    }
+
+    .meta-part.role {
         color: var(--color-text);
+        opacity: 0.75;
     }
 
-    .chip.status {
-        background: rgba(255, 255, 255, 0.08);
-    }
-
-    .chip.status.online {
-        background: rgba(76, 217, 100, 0.2);
+    .meta-part.status.online {
         color: var(--color-online);
     }
 
     .member-actions :global(*) {
         display: inline-flex;
+    }
+
+    .member-actions :global(.btn) {
+        margin: 0;
     }
 </style>

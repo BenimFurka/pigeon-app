@@ -147,11 +147,27 @@ function createAudioPlayerStore() {
     }
   }
 
+  async function playMedia(media: AudioMedia | VoiceMedia) {
+    await load(media);
+    play();
+  }
+
+  function toggle() {
+    if (!audioElement || !audioElement.src) return;
+    if (audioElement.paused) {
+      play();
+    } else {
+      pause();
+    }
+  }
+
   return {
     subscribe,
     load,
     play,
+    playMedia,
     pause,
+    toggle,
     stop,
     seekTo,
     setVolume,

@@ -5,18 +5,21 @@
     import Button from '$lib/components/shared/Button.svelte';
     import Input from '$lib/components/shared/Input.svelte';
     import Modal from '$lib/components/overlays/Modal.svelte';
+    import ModalActions from '$lib/components/overlays/ModalActions.svelte';
     import AvatarEditorModal from '$lib/components/forms/modals/AvatarEditorModal.svelte';
     import { createMutation, useQueryClient } from '@tanstack/svelte-query';
     import { makeRequest } from '$lib/api';
     import { chatKeys, useUploadChatAvatar } from '$lib/queries/chats';
     import type { ChatMember } from '$lib/types/models';
     import { _ } from 'svelte-i18n';
-    import { Image as ImageIcon, Settings, Trash2 } from 'lucide-svelte';
+    import { Camera } from 'lucide-svelte';
     import Textarea from '$lib/components/shared/Textarea.svelte';
+    import { Permission, hasPermission } from '$lib/utils/permissions';
+    import { apiErrorText } from '$lib/errors';
 
     // Props
     export let chat: ChatPreview;
-    export let isOpen = false;
+    export let open: boolean = false;
     export let isCreator = false;
     export let myMembership: ChatMember | undefined;
 
@@ -48,7 +51,7 @@
             dispatch('save', { chat: updatedChat });
         },
         onError: (err: any) => {
-            error = err?.message || $_('edit_chat.update_error');
+            error = apiErrorText(err, 'edit_chat.update_error');
         },
         onSettled: () => {
             isSubmitting = false;
@@ -67,18 +70,19 @@
 
     // DOM refs
     let avatarInput: HTMLInputElement | null = null;
+    let formEl: HTMLFormElement | null = null;
     
     // Reactive statements
-    $: canEditChat = Boolean(isCreator || myMembership?.can_manage_chat);
-    $: modalTitle = chat?.chat_type === ChatType.GROUP ? $_('edit_chat.edit_group') : $_('edit_chat.edit_channel');
+    $: canEditChat = Boolean(isCreator || (myMembership && hasPermission(myMembership.permissions, Permission.CHANGE_CHAT_INFO)));
+    $: modalTitle = chat.chat_type === ChatType.GROUP ? $_('edit_chat.edit_group') : $_('edit_chat.edit_channel');
     
-    $: if (isOpen && chat && !isInitialized && !isSubmitting) {
+    $: if (open && !isInitialized && !isSubmitting) {
         name = chat.name || '';
         description = chat.description || '';
         isInitialized = true;
     }
     
-    $: if (!isOpen) {
+    $: if (!open) {
         isInitialized = false;
     }
 
@@ -97,7 +101,10 @@
     
     function handleSubmit(e: Event) {
         e.preventDefault();
-        
+        submitForm();
+    }
+
+    function submitForm() {
         if (isSubmitting || !canEditChat) return;
         
         error = null;
@@ -122,7 +129,6 @@
     
     function handleDelete() {
         // TODO: Implement delete functionality
-        console.log('Delete chat', chat.id);
     }
     
     function openAvatarPicker() {
@@ -149,7 +155,7 @@
             });
             dispatch('save', { chat: updatedChat });
         } catch (error) {
-            avatarError = error instanceof Error ? error.message : $_('edit_chat.avatar_upload_error');
+            avatarError = apiErrorText(error, 'edit_chat.avatar_upload_error');
         } finally {
             showAvatarEditor = false;
             avatarEditFile = null;
@@ -158,26 +164,28 @@
 </script>
 
 <Modal
-    open={isOpen}
+    open={open}
     title={modalTitle}
     showBack={true}
-    maxWidth="500px"
+    maxWidth="480px"
     disabled={isSubmitting}
     on:close={handleClose}
     on:back={handleBack}
 >
-    <form on:submit={handleSubmit}>
-        <div class="edit-chat-content">
+    <form bind:this={formEl} on:submit={handleSubmit}>
+        <div class="modal-content">
                 <div class="avatar-upload">
-                    <div class="avatar-preview">
-                        <Avatar avatarUrl={chat.avatar_url} size="xlarge" />
-                        <button 
-                            type="button" 
-                            class="change-avatar" 
+                    <div class="avatar-profile-container">
+                        <Avatar avatarUrl={chat.avatar_url} size={96} />
+                        <button
+                            type="button"
+                            class="change-avatar"
                             disabled={isSubmitting || !canEditChat}
                             on:click={openAvatarPicker}
+                            aria-label={$_('edit_chat.change_avatar')}
+                            title={$_('edit_chat.change_avatar')}
                         >
-                            {$_('edit_chat.change_avatar')}
+                            <Camera size={15} />
                         </button>
                         <input
                             class="file-input"
@@ -186,84 +194,75 @@
                             bind:this={avatarInput}
                             on:change={handleAvatarChange}
                         />
-                        {#if avatarError}
-                            <div class="avatar-error">
-                                {avatarError}
-                            </div>
-                        {/if}
                     </div>
+                    {#if avatarError}
+                        <div class="avatar-error">
+                            {avatarError}
+                        </div>
+                    {/if}
                 </div>
-            
-            <div class="edit-chat-group">
-                <div class="group-header">
-                    <Settings size={18} />
-                    <span>{$_('edit_chat.chat_information')}</span>
-                </div>
-                <div class="form-group">
-                    <label for="chat-name">
-                        {chat.chat_type === ChatType.GROUP ? $_('edit_chat.group_name') : $_('edit_chat.channel_name')}
-                    </label>
-                    <Input
-                        id="chat-name"
-                        bind:value={name}
-                        placeholder={chat.chat_type === ChatType.GROUP ? $_('edit_chat.group_name_placeholder') : $_('edit_chat.channel_name_placeholder')}
-                        disabled={isSubmitting || !canEditChat}
-                        required
-                    />
-                </div>
-                
-                <div class="form-group">
-                    <label for="chat-description">
-                        {chat.chat_type === ChatType.GROUP ? $_('edit_chat.group_description') : $_('edit_chat.channel_description')}
-                    </label>
-                    <Textarea
-                        id="chat-description"
-                        bind:value={description}
-                        placeholder={chat.chat_type === ChatType.GROUP ? $_('edit_chat.group_description_placeholder') : $_('edit_chat.channel_description_placeholder')}
-                        disabled={isSubmitting || !canEditChat}
-                        rows={3}
-                    />
-                </div>
+
+            <div class="form-group compact">
+                <label for="chat-name">
+                    {chat.chat_type === ChatType.GROUP ? $_('edit_chat.group_name') : $_('edit_chat.channel_name')}
+                </label>
+                <Input
+                    id="chat-name"
+                    bind:value={name}
+                    placeholder={chat.chat_type === ChatType.GROUP ? $_('edit_chat.group_name_placeholder') : $_('edit_chat.channel_name_placeholder')}
+                    disabled={isSubmitting || !canEditChat}
+                    required
+                />
             </div>
-            
+
+            <div class="form-group compact">
+                <label for="chat-description">
+                    {chat.chat_type === ChatType.GROUP ? $_('edit_chat.group_description') : $_('edit_chat.channel_description')}
+                </label>
+                <Textarea
+                    id="chat-description"
+                    bind:value={description}
+                    placeholder={chat.chat_type === ChatType.GROUP ? $_('edit_chat.group_description_placeholder') : $_('edit_chat.channel_description_placeholder')}
+                    disabled={isSubmitting || !canEditChat}
+                    rows={3}
+                />
+            </div>
+
             {#if error}
-                <div class="error-message">
+                <div class="modal-error">
                     {error}
                 </div>
             {/if}
         </div>
-        
-        <div class="edit-chat-group">
-            <div class="group-header">
-                <Settings size={18} />
-                <span>{$_('edit_chat.actions')}</span>
-            </div>
-            <div>
-                <Button type="submit" fullWidth disabled={isSubmitting || !canEditChat}>
-                    {isSubmitting ? $_('edit_chat.saving') : $_('edit_chat.save_changes')}
-                </Button>
-                
-                {#if chat.chat_type !== ChatType.DM && isCreator}
-                    <Button 
-                        type="button" 
-                        variant="danger" 
-                        fullWidth 
-                        on:click={handleDelete}
-                        disabled={isSubmitting}
-                    >
-                        {$_('edit_chat.delete')} {chat.chat_type === ChatType.GROUP ? $_('edit_chat.group') : $_('edit_chat.channel')}
-                    </Button>
-                {/if}
-            </div>
-        </div>
+
+        {#if chat.chat_type !== ChatType.DM && isCreator}
+            <button
+                type="button"
+                class="modal-action-row delete-chat-action danger"
+                on:click={handleDelete}
+                disabled={isSubmitting}
+            >
+                {$_('edit_chat.delete')} {chat.chat_type === ChatType.GROUP ? $_('edit_chat.group') : $_('edit_chat.channel')}
+            </button>
+        {/if}
     </form>
+
+    <div slot="footer">
+        <ModalActions>
+            <Button variant="outline" on:click={handleClose} disabled={isSubmitting}>
+                {$_('common.cancel')}
+            </Button>
+            <Button on:click={submitForm} disabled={isSubmitting || !canEditChat}>
+                {isSubmitting ? $_('edit_chat.saving') : $_('edit_chat.save_changes')}
+            </Button>
+        </ModalActions>
+    </div>
 </Modal>
 
 {#if showAvatarEditor && avatarEditFile}
     <AvatarEditorModal
         open={showAvatarEditor}
         file={avatarEditFile}
-        zIndex={1100}
         on:close={() => {
             showAvatarEditor = false;
             avatarEditFile = null;
@@ -273,84 +272,61 @@
 {/if}
 
 <style lang="scss">
-    @import '../../../../styles/components/modal';
-
-    .edit-chat-content {
-        @extend .modal-content;
-    }
-
-    .edit-chat-group {
-        @extend .modal-group;
-        margin-top: 16px;
-    }
-
-    .group-header {
-        @extend .modal-group-header;
-    }
-    
     .avatar-upload {
-        display: flex;
-        justify-content: center;
-        margin-bottom: 24px;
-    }
-    
-    .avatar-preview {
-        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
-        text-align: center;
+        gap: 8px;
     }
-    
+
+    .avatar-profile-container {
+        --avatar-size-profile: 96px;
+    }
+
     .change-avatar {
+        position: absolute;
+        right: 2px;
+        bottom: 2px;
+        z-index: 1;
+        width: 30px;
+        height: 30px;
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        margin-top: 12px;
-        padding: 6px 12px;
+        justify-content: center;
+        padding: 0;
         background: var(--color-bg-elevated);
         border: 1px solid var(--color-border);
-        border-radius: 4px;
+        border-radius: 50%;
         color: var(--color-text);
-        font-size: 0.9rem;
         cursor: pointer;
-        transition: background-color 0.2s, border-color 0.2s;
+        transition: background-color 0.2s, border-color 0.2s, color 0.2s;
     }
-    
+
     .change-avatar:hover:not(:disabled) {
-        background: var(--surface-glass);
         border-color: var(--color-accent);
+        color: var(--color-accent);
     }
-    
+
     .change-avatar:disabled {
         opacity: 0.6;
         cursor: not-allowed;
     }
-    
-    .file-input {
-        @extend .file-input;
-    }
-    
+
     .avatar-error {
         color: var(--color-danger);
         font-size: 0.85rem;
-        margin-top: 8px;
         text-align: center;
     }
-    
-    .form-group {
-        @extend .form-group;
+
+    .delete-chat-action {
+        margin-top: 8px;
+        color: var(--color-danger);
     }
 
-    .error-message {
-        @extend .modal-error;
-        margin-top: 16px;
-    }
-    
     button {
         cursor: pointer;
     }
-    
+
     button:disabled {
         opacity: 0.6;
         cursor: not-allowed;

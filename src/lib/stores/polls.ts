@@ -1,13 +1,15 @@
 import { writable, get } from 'svelte/store';
-import type { Poll, PollOption, User } from '$lib/types/models';
+import type { Poll, PollOption } from '$lib/types/models';
 import { updatePollInCache } from '$lib/queries/polls';
 
-export type PollState = Record<number, { 
-    poll: Poll; 
+export interface PollEntry {
+    poll: Poll;
     options: PollOption[];
-    userVotes: Record<number, number[]>; 
-    hasVoted: Record<number, boolean>;
-}>;
+    userVotes: Partial<Record<number, number[]>>;
+    hasVoted: Partial<Record<number, boolean>>;
+}
+
+export type PollState = Partial<Record<number, PollEntry>>;
 
 const { subscribe, set, update } = writable<PollState>({});
 
@@ -15,7 +17,7 @@ function isValidMessageId(messageId: number | null | undefined): messageId is nu
     return typeof messageId === 'number' && Number.isFinite(messageId) && messageId > 0;
 }
 
-function setPoll(messageId: number, pollData: { poll: Poll; options: PollOption[] }) {
+function setPoll(messageId: number, pollData: { poll: Poll; options: PollOption[] } | undefined) {
     if (!isValidMessageId(messageId) || !pollData) return;
     
     update((state) => ({
@@ -70,36 +72,26 @@ function handlePollCreated(messageId: number, pollData: { poll: Poll; options: P
     updatePollInCache(messageId, pollData);
 }
 
-function handlePollVoted(pollId: number, voterId: number, optionIds: number[], updatedPollData?: { poll: Poll; options: PollOption[] }) {
-    if (!isValidMessageId(pollId)) return;
-    
+function handlePollVoted(pollId: number, voterId: number | null, optionIds: number[], updatedPollData?: { poll: Poll; options: PollOption[] }) {
+    if (!isValidMessageId(pollId) || voterId == null) return;
+
     update((state) => {
         const currentPoll = state[pollId];
         if (!currentPoll) return state;
-        
+
         const newUserVotes = { ...currentPoll.userVotes };
         const newHasVoted = { ...currentPoll.hasVoted };
-        
+
         newUserVotes[voterId] = optionIds;
         newHasVoted[voterId] = true;
-        
+
         let updatedOptions = currentPoll.options;
         if (updatedPollData?.options) {
             updatedOptions = updatedPollData.options;
-        } else {
-            updatedOptions = currentPoll.options.map(option => {
-                if (optionIds.includes(option.id || 0)) {
-                    return {
-                        ...option,
-                        votes_count: (option.votes_count || 0) + 1
-                    };
-                }
-                return option;
-            });
         }
-        
+
         const updatedPoll = updatedPollData?.poll || currentPoll.poll;
-        
+
         return {
             ...state,
             [pollId]: {
@@ -110,22 +102,16 @@ function handlePollVoted(pollId: number, voterId: number, optionIds: number[], u
             }
         };
     });
-    
-    const currentState = get({ subscribe });
-    const currentPollData = currentState[pollId];
-    if (currentPollData) {
-        const cacheData = updatedPollData || {
-            options: currentPollData.options.map(option => {
-                if (optionIds.includes(option.id || 0)) {
-                    return {
-                        ...option,
-                        votes_count: (option.votes_count || 0) + 1
-                    };
-                }
-                return option;
-            })
-        };
-        updatePollInCache(pollId, cacheData);
+
+    if (updatedPollData) {
+        const currentState = get({ subscribe });
+        const currentPollData = currentState[pollId];
+        if (currentPollData) {
+            updatePollInCache(pollId, {
+                poll: updatedPollData.poll,
+                options: updatedPollData.options
+            });
+        }
     }
 }
 
@@ -160,7 +146,7 @@ function handlePollClosed(messageId: number) {
     }
 }
 
-function handlePollUpdated(poll: Poll, options: PollOption[], hasVoted: boolean, voterId: number, userVotedOptions: number[]) {
+function handlePollUpdated(poll: Poll, options: PollOption[], hasVoted: boolean, voterId: number | null, userVotedOptions: number[]) {
     const pollId = poll.message_id;
     if (!isValidMessageId(pollId)) return;
 
@@ -172,8 +158,8 @@ function handlePollUpdated(poll: Poll, options: PollOption[], hasVoted: boolean,
                 [pollId]: {
                     poll,
                     options,
-                    userVotes: { [voterId]: userVotedOptions },
-                    hasVoted: { [voterId]: hasVoted }
+                    userVotes: voterId != null ? { [voterId]: userVotedOptions } : {},
+                    hasVoted: voterId != null ? { [voterId]: hasVoted } : {}
                 }
             };
         }
@@ -181,11 +167,13 @@ function handlePollUpdated(poll: Poll, options: PollOption[], hasVoted: boolean,
         const newUserVotes = { ...currentPoll.userVotes };
         const newHasVoted = { ...currentPoll.hasVoted };
 
-        newUserVotes[voterId] = userVotedOptions;
-        newHasVoted[voterId] = hasVoted;
+        if (voterId != null) {
+            newUserVotes[voterId] = userVotedOptions;
+            newHasVoted[voterId] = hasVoted;
 
-        if (!hasVoted && newHasVoted[voterId]) {
-            newUserVotes[voterId] = [];
+            if (!hasVoted && newHasVoted[voterId]) {
+                newUserVotes[voterId] = [];
+            }
         }
 
         return {
@@ -205,7 +193,7 @@ function handlePollUpdated(poll: Poll, options: PollOption[], hasVoted: boolean,
     });
 }
 
-function getPoll(messageId: number): { poll: Poll; options: PollOption[]; userVotes: Record<number, number[]>; hasVoted: Record<number, boolean> } | null {
+function getPoll(messageId: number): PollEntry | null {
     if (!isValidMessageId(messageId)) return null;
     const state = get({ subscribe });
     return state[messageId] || null;

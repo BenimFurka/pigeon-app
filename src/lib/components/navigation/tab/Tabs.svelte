@@ -10,7 +10,7 @@
     let activeIndex = 0;
 
     // Computed values
-    $: activeIndex = tabs.findIndex(t => t.active);
+    $: activeIndex = Math.max(0, tabs.findIndex(t => t.active));
     $: tabWidthPercent = tabs.length > 0 ? 100 / tabs.length : 100;
     $: sliderPosition = activeIndex === 0 ? 'start' : 
         activeIndex === tabs.length - 1 ? 'end' : 'middle';
@@ -31,7 +31,7 @@
 
 <div class="tabs-container">
 	<div class="tabs">
-		{#each tabs as tab, i (tab.id)}
+		{#each tabs as tab (tab.id)}
 			<Tab
 				text={tab.text}
 				id={tab.id}

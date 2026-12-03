@@ -1,57 +1,68 @@
-.markdown-inline,
-.reply-text-content {
+.markdown-inline {
     display: inline-flex !important;
     align-items: center !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
     white-space: nowrap !important;
     line-height: 1.35 !important;
-    height: 1.35em !important;
+    max-width: 100%;
     vertical-align: middle !important;
+}
 
-    :global(p), 
-    :global(h1), :global(h2), :global(h3), :global(h4), :global(h5), :global(h6),
-    :global(ul), :global(ol), :global(li), 
-    :global(blockquote), :global(table), :global(tr), :global(td), :global(th), 
-    :global(div), :global(span) {
-        display: inline !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        border: none !important;
-        font-size: 1em !important;
-        font-weight: normal !important;
-        line-height: 1.35 !important;
-        white-space: nowrap !important;
-    }
+.markdown-inline p,
+.markdown-inline h1,
+.markdown-inline h2,
+.markdown-inline h3,
+.markdown-inline h4,
+.markdown-inline h5,
+.markdown-inline h6,
+.markdown-inline ul,
+.markdown-inline ol,
+.markdown-inline li,
+.markdown-inline blockquote,
+.markdown-inline table,
+.markdown-inline tr,
+.markdown-inline td,
+.markdown-inline th,
+.markdown-inline div,
+.markdown-inline span {
+    display: inline !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    font-size: 1em !important;
+    font-weight: normal !important;
+    line-height: 1.35 !important;
+    white-space: nowrap !important;
+}
 
-    :global(br) {
-        display: none !important;
-    }
+.markdown-inline br {
+    display: none !important;
+}
 
-    :global(code) {
-        display: inline !important;
-        background: rgba(0, 0, 0, 0.15);
-        padding: 1px 4px !important;
-        border-radius: 3px;
-        font-size: 0.9em !important;
-        font-family: monospace;
-        white-space: nowrap !important;
-    }
+.markdown-inline code {
+    display: inline !important;
+    background: var(--overlay-muted);
+    padding: 1px 4px !important;
+    border-radius: 3px;
+    font-size: 0.9em !important;
+    font-family: monospace;
+    white-space: nowrap !important;
+}
 
-    :global(img), 
-    :global(svg), 
-    :global(.katex:not(.katex-display *)), 
-    :global(.MathJax:not(.MathJax_Display *)) {
-        display: inline-block !important;
-        vertical-align: middle !important;
-        max-height: 1.2em !important;
-        margin: 0 2px !important;
-    }
+.markdown-inline img,
+.markdown-inline svg,
+.markdown-inline .katex:not(.katex-display *),
+.markdown-inline .MathJax:not(.MathJax_Display *) {
+    display: inline-block !important;
+    vertical-align: middle !important;
+    max-height: 1.2em !important;
+    margin: 0 2px !important;
+}
 
-    :global(.katex-display), 
-    :global(.MathJax_Display), 
-    :global(pre), 
-    :global(hr) {
-        display: none !important;
-    }
+.markdown-inline .katex-display,
+.markdown-inline .MathJax_Display,
+.markdown-inline pre,
+.markdown-inline hr {
+    display: none !important;
 }

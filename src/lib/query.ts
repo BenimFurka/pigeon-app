@@ -14,7 +14,7 @@ export const queryClient = new QueryClient({
       networkMode: 'offlineFirst',
       refetchOnWindowFocus: true,
       refetchOnReconnect: true,
-      retry: (failureCount, error) => {
+      retry: (failureCount, _error) => {
         if (isBrowserOffline()) return false;
         return failureCount < 2;
       },

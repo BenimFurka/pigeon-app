@@ -1,8 +1,8 @@
-import { EditorView } from '@codemirror/view';
+import type { EditorView } from '@codemirror/view';
 
 export function findTableAtPosition(view: EditorView, pos: number): { from: number; to: number; text: string } | null {
     const doc = view.state.doc;
-    const line = doc.lineAt(pos);
+    const line = doc.lineAt(Math.min(Math.max(pos, 0), doc.length));
     let startLine = line;
     while (startLine.number > 1) {
         const prevLine = doc.line(startLine.number - 1);

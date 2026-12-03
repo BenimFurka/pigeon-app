@@ -44,7 +44,7 @@ class NotificationService {
     private async playSound(): Promise<void> {
         const currentConfig = get(config);
         
-        if (!currentConfig?.app?.notifications?.sound) {
+        if (!currentConfig.app.notifications.sound) {
             return;
         }
 
@@ -85,7 +85,7 @@ class NotificationService {
         chat: ChatPreview,
         message: Message
     ): NotificationOptions {
-        const options: NotificationOptions = {
+        const options: NotificationOptions & { renotify?: boolean } = {
             body: this.createNotificationBody(chat, null, message),
             icon: chat.avatar_url || '/favicon.png',
             tag: `chat-${chat.id}`,
@@ -107,7 +107,7 @@ class NotificationService {
     ): Promise<void> {
         const currentConfig = get(config);
 
-        if (!currentConfig?.app?.notifications?.enabled) {
+        if (!currentConfig.app.notifications.enabled) {
             console.log('Notifications disabled or config not loaded');
             return;
         }

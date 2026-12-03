@@ -1,11 +1,12 @@
 <!-- TODO: -->
 <script lang="ts">
 
-    import { createEventDispatcher, onMount, tick } from 'svelte';
+    import { createEventDispatcher } from 'svelte';
     import { Search, X } from 'lucide-svelte';
     import { _ } from 'svelte-i18n';
+    import Popover from '$lib/components/overlays/Popover.svelte';
 
-    export let isOpen: boolean = false;
+    export let open: boolean = false;
     export let isMobile: boolean = false;
     export let triggerButton: HTMLButtonElement | null = null;
     export let asPopover: boolean = true;
@@ -102,20 +103,7 @@
 
     let search = '';
     let activeCategory = EMOJI_CATEGORIES[0].id;
-    let containerEl: HTMLDivElement | null = null;
-    let adjustedX = 0;
-    let adjustedY = 0;
-
-    $: filtered = (() => {
-        const q = search.trim().toLowerCase();
-        if (!q) {
-            const cat = EMOJI_CATEGORIES.find((c) => c.id === activeCategory) ?? EMOJI_CATEGORIES[0];
-            return cat.emojis;
-        }
-        return EMOJI_CATEGORIES.flatMap((c) => c.emojis).filter((e) => e.includes(q) || true).slice(0, 0).concat(
-            EMOJI_CATEGORIES.flatMap((c) => c.emojis)
-        ).filter((e, i, arr) => arr.indexOf(e) === i).slice(0, 120);
-    })();
+    
 
     $: displayEmojis = search.trim()
         ? EMOJI_CATEGORIES.flatMap((c) => c.emojis).filter((e, i, arr) => arr.indexOf(e) === i)
@@ -129,59 +117,69 @@
     function close() {
         dispatch('close');
     }
-
-    function handleOutside(e: MouseEvent) {
-        if (!isOpen || !containerEl) return;
-        const target = e.target as Node;
-        if (containerEl.contains(target)) return;
-        if (triggerButton && triggerButton.contains(target as Node)) return;
-        close();
-    }
-
-    function adjustPosition() {
-        if (!asPopover || !containerEl) return;
-
-        const width = containerEl.offsetWidth || 320;
-        const height = containerEl.offsetHeight || 360;
-        let left = 12;
-        let top = 12;
-
-        if (triggerButton) {
-            const rect = triggerButton.getBoundingClientRect();
-            left = rect.left;
-            top = rect.top - height - 8;
-            if (top < 8) top = rect.bottom + 8;
-            if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
-            if (left < 8) left = 8;
-            if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
-        }
-
-        adjustedX = left;
-        adjustedY = top;
-    }
-
-    onMount(() => {
-        document.addEventListener('click', handleOutside);
-        window.addEventListener('resize', adjustPosition);
-        return () => {
-            document.removeEventListener('click', handleOutside);
-            window.removeEventListener('resize', adjustPosition);
-        };
-    });
-
-    $: if (isOpen && containerEl) {
-        tick().then(adjustPosition);
-    }
 </script>
 
-{#if isOpen}
+{#if open}
+{#if asPopover}
+    <Popover
+        {open}
+        trigger={triggerButton}
+        placement="top"
+        offset={8}
+        viewportPadding={8}
+        on:close={close}
+    >
+        <div
+            class="emoji-picker popover"
+            class:mobile={isMobile}
+            data-emoji-picker
+            aria-label={$_('emoji_picker.title')}
+        >
+            <div class="picker-header">
+            <div class="search-wrap">
+                <Search size={14} class="search-icon" />
+                <input
+                    type="text"
+                    class="search-input"
+                    placeholder={$_('emoji_picker.search')}
+                    bind:value={search}
+                />
+            </div>
+            <button type="button" class="close-btn" on:click={close} aria-label={$_('common.close')}>
+                <X size={16} />
+            </button>
+        </div>
+
+        {#if !search.trim()}
+            <div class="categories">
+                {#each EMOJI_CATEGORIES as cat}
+                    <button
+                        type="button"
+                        class="cat-btn"
+                        class:active={activeCategory === cat.id}
+                        on:click={() => (activeCategory = cat.id)}
+                        title={$_(cat.labelKey)}
+                    >
+                        {cat.emojis[0]}
+                    </button>
+                {/each}
+            </div>
+        {/if}
+
+        <div class="emoji-grid">
+            {#each displayEmojis as emoji}
+                <button type="button" class="emoji-btn" on:click={() => select(emoji)}>
+                    {emoji}
+                </button>
+            {/each}
+        </div>
+        </div>
+    </Popover>
+{:else}
     <div
         class="emoji-picker"
         class:mobile={isMobile}
-        class:popover={asPopover}
-        bind:this={containerEl}
-        style={asPopover ? `left: ${adjustedX}px; top: ${adjustedY}px` : ''}
-        role="dialog"
+        data-emoji-picker
         aria-label={$_('emoji_picker.title')}
     >
         <div class="picker-header">
@@ -224,24 +222,20 @@
         </div>
     </div>
 {/if}
+{/if}
 
 <style>
     .emoji-picker {
         background: var(--color-bg-elevated);
         border: 1px solid var(--color-border);
         border-radius: var(--radius-md);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 8px 32px var(--shadow-color-strong);
         width: 320px;
         max-width: calc(100vw - 16px);
         max-height: 380px;
         display: flex;
         flex-direction: column;
         overflow: hidden;
-        z-index: 10000;
-    }
-
-    .emoji-picker.popover {
-        position: fixed;
     }
 
     .emoji-picker.mobile {
@@ -299,17 +293,30 @@
 
     .categories {
         display: flex;
+        align-items: center;
         gap: 2px;
         padding: 6px 8px;
         border-bottom: 1px solid var(--color-border);
         overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+    }
+
+    .categories::-webkit-scrollbar {
+        display: none;
     }
 
     .cat-btn {
         background: none;
         border: none;
         font-size: 18px;
-        padding: 4px 6px;
+        padding: 0;
+        flex: 0 0 auto;
+        width: 30px;
+        height: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         border-radius: 6px;
         cursor: pointer;
         line-height: 1;

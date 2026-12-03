@@ -18,6 +18,7 @@
 <style>
     .tab {
         flex: 1;
+        min-width: 0;
         padding: 12px;
         text-align: center;
         cursor: pointer;
@@ -27,9 +28,13 @@
         outline: none;
         font: inherit;
         border-bottom: 2px solid var(--surface-glass);
-        transition: var(--transition), color ease 0.3s;
+        transition: background-color var(--transition-fast), color var(--transition-fast),
+            border-color var(--transition-fast);
         position: relative;
         z-index: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .tab.active {

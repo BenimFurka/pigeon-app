@@ -1,6 +1,9 @@
 <script lang="ts">
+    import { onMount, tick } from 'svelte';
     import Message from '$lib/components/shared/Message.svelte';
-    import { fetchMessages, messageKeys, useMessages } from '$lib/queries/messages';
+    import { fetchMessages, fetchMessagesAround, mergeLocalMessages, messageKeys, useMessages } from '$lib/queries/messages';
+    import { messageJumpTarget, clearMessageJumpRequest } from '$lib/stores/messageJump';
+    import { chatNavigationTarget, clearChatOpenRequest } from '$lib/stores/chatNavigation';
     import { useChat } from '$lib/queries/chats';
     import { useCurrentProfile } from '$lib/queries/profile';
     import type { Message as MessageType, ChatMember } from '$lib/types/models';
@@ -9,8 +12,11 @@
     import { ChevronDown } from 'lucide-svelte';
     import { ChatType } from '$lib/types/models';
     import { wsService } from '$lib/ws-service';
+    import { isMostlyVisible } from '$lib/utils/visibility';
+    import { resolveHeightShift } from '$lib/utils/chatbarScroll';
     import { _, format } from 'svelte-i18n';
-    
+
+    import { apiErrorText } from '$lib/errors';    
     // Profile query
     const profileQuery = useCurrentProfile();
     
@@ -20,9 +26,10 @@
         chat: any;
         myMembership: ChatMember | undefined;
         replyToMessage: MessageType | null;
-        onReply: (event: CustomEvent) => void;
+        onReply: (event: CustomEvent<{ message: MessageType }>) => void;
         updateChatUnreadCount: (chatId: number, unreadCount?: number, lastReadMessageId?: number) => void;
     };
+    export let menuContext: string = 'main';
     
 
     // Constants
@@ -32,21 +39,28 @@
 
     // State
     let messageList: MessageType[] = [];
-    let messagesContainer: HTMLDivElement;
+    let messagesContainer: HTMLDivElement | undefined;
     let replyToMap: Map<number, MessageType> = new Map();
     const loadedChats = new Set<number>();
     let markReadThrottle: ReturnType<typeof setTimeout> | null = null;
     let lastMarkReadMessageId = 0;
+    const viewedMessageIds = new Map<number, Set<number>>();
     let isLoadingOlder = false;
     let hasMoreOlder = true;
+    let isLoadingNewer = false;
+    let hasMoreNewer = false;
     let didInitialScroll = false;
     let lastChatId: number | null = null;
     let lastMessageCount = 0;
     let isUserAtBottom = true;
-
-    // Queries
-    $: messagesQuery = chatId ? useMessages(chatId, { enabled: !!chatId, params: { limit: PAGE_SIZE } }) : null;
-    $: chatQuery = chatId && !chatType ? useChat(chatId, { enabled: !!chatId && !chatType }) : null;
+    let isJumping = false;
+    let pendingScrollMessageId: number | null = null;
+    let flashMessageId: number | null = null;
+    let flashTimer: ReturnType<typeof setTimeout> | null = null;
+    let floatingDate: string | null = null;
+    let lastScrollTopForDate = 0;
+    let observedHeight: number | null = null;
+    const SCROLL_BOTTOM_THRESHOLD_PX = 120;
 
     // Computed values
     $: chatId = chatContext.selectedChat ? (chatContext.selectedChat.id > 0 ? Number(chatContext.selectedChat.id) : null) : null;
@@ -54,42 +68,69 @@
     $: myMembership = chatContext.myMembership;
     $: chatType = chatContext.chat?.chat_type || chatContext.selectedChat?.chat_type || null;
     $: effectiveChatType = chatType || $chatQuery?.data?.chat_type || null;
-    $: groupedMessages = messageList.reduce((groups, message, index) => {
-        const messageDate = new Date(message.created_at).toDateString();
-        const prevMessage = index > 0 ? messageList[index - 1] : null;
-        
-        const isNewDay = !prevMessage || new Date(prevMessage.created_at).toDateString() !== messageDate;
-        
-        if (isNewDay) {
-            groups.push({
-                dateHeader: formatDateHeader(message.created_at, $format),
-                messages: [message]
-            });
-        } else {
-            const lastGroup = groups[groups.length - 1];
-            if (lastGroup) {
-                lastGroup.messages.push(message);
+
+    // Queries
+    $: messagesQuery = chatId ? useMessages(chatId, { enabled: !!chatId, params: { limit: PAGE_SIZE } }) : null;
+    $: chatQuery = chatId && !chatType ? useChat(chatId, { enabled: !!chatId && !chatType }) : null;
+
+    let queryChatId: number | null = null;
+    $: if (chatId) {
+        queryChatId = chatId;
+    }
+
+    $: if (effectiveChatType === ChatType.CHANNEL && didInitialScroll) {
+        void tick().then(() => sendVisibleViews());
+    }
+    $: groupedMessages = (() => {
+        const groups: { dayKey: string; dateHeader: string; messages: MessageType[] }[] = [];
+        let prevDayKey = '';
+        for (let i = 0; i < messageList.length; i++) {
+            const message = messageList[i];
+            const dayKey = message.created_at.slice(0, 10); // YYYY-MM-DD
+            if (dayKey !== prevDayKey) {
+                groups.push({
+                    dayKey,
+                    dateHeader: formatDateHeader(message.created_at, $format),
+                    messages: [message]
+                });
+                prevDayKey = dayKey;
+            } else {
+                groups[groups.length - 1].messages.push(message);
             }
         }
-        
         return groups;
-    }, [] as { dateHeader: string; messages: MessageType[] }[]);
+    })();
     $: firstUnreadMessageId = lastReadMessageId != null
         ? (messageList.find((m) => m.id > 0 && m.id > lastReadMessageId! && m.sender_id !== $profileQuery.data?.id)?.id ?? null)
         : null;
-    $: messagesError = messagesQuery && $messagesQuery?.error ? String($messagesQuery.error) : null;
+    $: messagesError = messagesQuery && $messagesQuery?.error ? apiErrorText($messagesQuery.error) : null;
     $: messagesLoading = Boolean(messagesQuery && $messagesQuery?.isLoading);
 
     // Reactive statements
-    $: if (chatId && messagesQuery) {
+    $: if (chatId && messagesQuery && queryChatId === chatId) {
         const data = $messagesQuery?.data || [];
-        
+
         if (data !== messageList) {
-            const hasChanged = 
+            const hasChanged =
                 data.length !== messageList.length ||
-                data.some((msg, i) => msg.id !== messageList[i]?.id);
-            
+                data.some((msg: MessageType, i: number) => {
+                    const prev = messageList.at(i);
+                    if (!prev) return true;
+                    if (msg.id !== prev.id) return true;
+                    if (msg.content !== prev.content) return true;
+                    if (msg.edited_at !== prev.edited_at) return true;
+                    if ((msg.reactions?.length ?? 0) !== (prev.reactions?.length ?? 0)) return true;
+                    const mLen = msg.media?.length ?? 0;
+                    const pLen = prev.media?.length ?? 0;
+                    if (mLen !== pLen) return true;
+                    if (mLen > 0 && msg.media![0].type !== prev.media![0].type) return true;
+                    return false;
+                });
+
             if (hasChanged) {
+                const prevScrollTop = messagesContainer?.scrollTop ?? 0;
+                const prevScrollHeight = messagesContainer?.scrollHeight ?? 0;
+
                 messageList = data;
 
                 if (data.length > 0) {
@@ -105,6 +146,17 @@
                         });
                     });
                 }
+
+                if (messagesContainer && prevScrollHeight > 0) {
+                    const container = messagesContainer;
+                    requestAnimationFrame(() => {
+                        const newScrollHeight = container.scrollHeight;
+                        const delta = newScrollHeight - prevScrollHeight;
+                        if (delta !== 0) {
+                            container.scrollTop = prevScrollTop + delta;
+                        }
+                    });
+                }
             }
         }
 
@@ -112,9 +164,15 @@
             lastChatId = chatId;
             didInitialScroll = false;
             hasMoreOlder = true;
+            hasMoreNewer = false;
+            isLoadingNewer = false;
+            pendingScrollMessageId = null;
             replyToMap = new Map();
             lastMessageCount = 0;
             lastMarkReadMessageId = 0;
+            floatingDate = null;
+            lastScrollTopForDate = 0;
+            messageList = [];
             setTimeout(() => {
                 if (messagesContainer) {
                     messagesContainer.scrollTop = messagesContainer.scrollHeight;
@@ -122,10 +180,10 @@
             }, 0);
         }
 
-        if (messageList.length > lastMessageCount && lastMessageCount > 0 && isUserAtBottom) {
+        if (messageList.length > lastMessageCount && lastMessageCount > 0 && isUserAtBottom && !isJumping) {
             setTimeout(() => scrollToBottom(), 0);
         }
-        
+
         lastMessageCount = messageList.length;
 
         messageList.forEach(msg => {
@@ -149,14 +207,15 @@
             if (chatId && typeof lastId === 'number' && lastId > 0) {
                 setTimeout(() => sendMarkAsRead(lastId), 300);
             }
+            setTimeout(() => sendVisibleViews(), 350);
         }
 
         if (chatId && !loadedChats.has(chatId) && !($messagesQuery?.isLoading)) {
             loadedChats.add(chatId);
             void (async () => {
                 try {
-                    await $messagesQuery?.refetch?.();
-                } catch (e) { }
+                    await $messagesQuery?.refetch();
+                } catch {  }
             })();
         }
     }
@@ -181,14 +240,15 @@
 
     function scrollToInitialPosition(firstUnreadId: number | null) {
         if (!messagesContainer) return;
+        const container = messagesContainer;
         if (firstUnreadId != null) {
             setTimeout(() => {
-                const el = messagesContainer.querySelector(`[data-message-id="${firstUnreadId}"]`);
+                const el = container.querySelector(`[data-message-id="${firstUnreadId}"]`);
                 if (el) {
-                    const containerRect = messagesContainer.getBoundingClientRect();
+                    const containerRect = container.getBoundingClientRect();
                     const elementRect = (el as HTMLElement).getBoundingClientRect();
-                    const relativeTop = elementRect.top - containerRect.top + messagesContainer.scrollTop;
-                    messagesContainer.scrollTop = relativeTop - 50;
+                    const relativeTop = elementRect.top - containerRect.top + container.scrollTop;
+                    container.scrollTop = relativeTop - 50;
                 } else {
                     scrollToBottom();
                 }
@@ -202,6 +262,30 @@
         if (!messagesContainer) return true;
         const threshold = 50;
         return messagesContainer.scrollHeight - messagesContainer.scrollTop - messagesContainer.clientHeight <= threshold;
+    }
+
+    $: if ($messageJumpTarget && chatId && $messageJumpTarget.chatId === chatId) {
+        const targetId = $messageJumpTarget.messageId;
+        clearMessageJumpRequest();
+        void scrollToMessageById(targetId);
+    }
+
+    let lastNavRequestId = 0;
+    $: if ($chatNavigationTarget && chatId && $chatNavigationTarget.chatId === chatId) {
+        const nav = $chatNavigationTarget;
+        if (nav.requestId !== lastNavRequestId) {
+            lastNavRequestId = nav.requestId;
+            if (nav.messageId != null) {
+                pendingScrollMessageId = nav.messageId;
+            }
+            clearChatOpenRequest();
+        }
+    }
+
+    $: if (pendingScrollMessageId != null && messageList.length > 0 && chatId && didInitialScroll) {
+        const targetId = pendingScrollMessageId;
+        pendingScrollMessageId = null;
+        void scrollToMessageById(targetId);
     }
 
     function mergeMessages(prev: MessageType[], incoming: MessageType[]): MessageType[] {
@@ -230,6 +314,11 @@
                     title: $_('message_list.no_posts'),
                     hint: $_('message_list.subscribe_for_updates')
                 };
+            case ChatType.SAVED:
+                return {
+                    title: $_('message_list.saved_empty_title'),
+                    hint: $_('message_list.saved_empty_hint')
+                };
             default:
                 return {
                     title: $_('message_list.no_messages'),
@@ -238,19 +327,33 @@
         }
     }
 
-    // Event handlers
+    function oldestServerMessageId(): number | null {
+        for (let i = 0; i < messageList.length; i++) {
+            if (messageList[i].id > 0) return messageList[i].id;
+        }
+        return null;
+    }
+
+    function newestServerMessageId(): number | null {
+        for (let i = messageList.length - 1; i >= 0; i--) {
+            if (messageList[i].id > 0) return messageList[i].id;
+        }
+        return null;
+    }
+
     async function loadOlderMessages() {
         if (!chatId) return;
+        if (!messagesContainer) return;
         if (isLoadingOlder) return;
         if (!hasMoreOlder) return;
         if (messageList.length === 0) return;
 
-        const oldestId = messageList[0]?.id;
-        if (!oldestId) return;
+        const oldestId = oldestServerMessageId();
+        if (oldestId == null) return;
 
         isLoadingOlder = true;
-        const prevScrollHeight = messagesContainer?.scrollHeight ?? 0;
-        const prevScrollTop = messagesContainer?.scrollTop ?? 0;
+        const prevScrollHeight = messagesContainer.scrollHeight;
+        const prevScrollTop = messagesContainer.scrollTop;
 
         try {
             const older = await fetchMessages(chatId, { limit: PAGE_SIZE, before_id: oldestId });
@@ -265,13 +368,46 @@
 
             await Promise.resolve();
 
-            const nextScrollHeight = messagesContainer?.scrollHeight ?? 0;
+            const nextScrollHeight = messagesContainer.scrollHeight;
             const delta = nextScrollHeight - prevScrollHeight;
-            if (messagesContainer) {
-                messagesContainer.scrollTop = prevScrollTop + delta;
-            }
+            messagesContainer.scrollTop = prevScrollTop + delta;
         } finally {
             isLoadingOlder = false;
+        }
+    }
+
+    async function loadNewerMessages() {
+        if (!chatId) return;
+        if (!messagesContainer) return;
+        if (isLoadingNewer) return;
+        if (!hasMoreNewer) return;
+        if (messageList.length === 0) return;
+
+        const newestId = newestServerMessageId();
+        if (newestId == null) return;
+
+        isLoadingNewer = true;
+        const prevScrollHeight = messagesContainer.scrollHeight;
+        const prevScrollTop = messagesContainer.scrollTop;
+
+        try {
+            const newer = await fetchMessages(chatId, { limit: PAGE_SIZE, after_id: newestId });
+            if (newer.length < PAGE_SIZE) {
+                hasMoreNewer = false;
+            }
+
+            queryClient.setQueryData<MessageType[]>(messageKeys.list(chatId), (prev) => {
+                const base = prev || [];
+                return mergeMessages(base, newer);
+            });
+
+            await Promise.resolve();
+
+            const nextScrollHeight = messagesContainer.scrollHeight;
+            const delta = nextScrollHeight - prevScrollHeight;
+            messagesContainer.scrollTop = prevScrollTop + delta;
+        } finally {
+            isLoadingNewer = false;
         }
     }
 
@@ -282,24 +418,51 @@
         chatContext.updateChatUnreadCount(chatId, 0, messageId);
     }
 
+    function sendVisibleViews() {
+        const container = messagesContainer;
+        if (!container || !chatId || effectiveChatType !== ChatType.CHANNEL) return;
+
+        let sent = viewedMessageIds.get(chatId);
+        if (!sent) {
+            sent = new Set<number>();
+            viewedMessageIds.set(chatId, sent);
+        }
+
+        const bounds = container.getBoundingClientRect();
+        container.querySelectorAll('[data-message-id]').forEach((el) => {
+            const node = el as HTMLElement;
+            const id = parseInt(node.dataset.messageId || '0', 10);
+            if (!id || id < 0 || sent.has(id)) return;
+            if (!isMostlyVisible(node.getBoundingClientRect(), bounds)) return;
+            sent.add(id);
+            void wsService.viewMessage(chatId, id);
+        });
+    }
+
     function handleScroll(event: Event) {
         event.stopPropagation();
         if (!messagesContainer || !chatId) return;
         
         isUserAtBottom = isAtBottom();
-        
+        updateFloatingDate();
+
         if (messagesContainer.scrollTop <= SCROLL_TOP_THRESHOLD_PX) {
             void loadOlderMessages();
+        }
+
+        if (hasMoreNewer && messagesContainer.scrollTop + messagesContainer.clientHeight >= messagesContainer.scrollHeight - SCROLL_BOTTOM_THRESHOLD_PX) {
+            void loadNewerMessages();
         }
 
         if (markReadThrottle) return;
         markReadThrottle = setTimeout(() => {
             markReadThrottle = null;
-            if (!messagesContainer || messageList.length === 0) return;
-            const rect = messagesContainer.getBoundingClientRect();
+            const container = messagesContainer as HTMLDivElement | undefined;
+            if (!container || messageList.length === 0) return;
+            const rect = container.getBoundingClientRect();
             const bottom = rect.bottom - 80;
             let bestId = 0;
-            const nodes = messagesContainer.querySelectorAll('[data-message-id]');
+            const nodes = container.querySelectorAll('[data-message-id]');
             nodes.forEach((el) => {
                 const id = parseInt((el as HTMLElement).dataset.messageId || '0', 10);
                 if (!id || id < 0) return;
@@ -307,46 +470,173 @@
                 if (r.top <= bottom) bestId = Math.max(bestId, id);
             });
             if (bestId > 0) sendMarkAsRead(bestId);
+            sendVisibleViews();
         }, MARK_READ_THROTTLE_MS);
     }
     
+    function updateFloatingDate() {
+        const container = messagesContainer;
+        if (!container) return;
+        const scrollTop = container.scrollTop;
+        const scrollingUp = scrollTop < lastScrollTopForDate;
+        lastScrollTopForDate = scrollTop;
+
+        if (!scrollingUp || messageList.length === 0 || scrollTop <= SCROLL_TOP_THRESHOLD_PX) {
+            floatingDate = null;
+            return;
+        }
+
+        const containerTop = container.getBoundingClientRect().top;
+        let topMessageId: number | null = null;
+        const nodes = container.querySelectorAll('[data-message-id]');
+        for (const el of nodes) {
+            const rect = el.getBoundingClientRect();
+            if (rect.bottom > containerTop) {
+                topMessageId = parseInt((el as HTMLElement).dataset.messageId || '0', 10) || null;
+                break;
+            }
+        }
+        if (topMessageId == null) {
+            floatingDate = null;
+            return;
+        }
+        const message = messageList.find((m) => m.id === topMessageId);
+        floatingDate = message ? formatDateHeader(message.created_at, $format) : null;
+    }
+
     function handleReply(event: CustomEvent) {
         const message = messageList.find(m => m.id === event.detail.messageId);
         if (message) {
-            chatContext.onReply({ detail: { message } } as CustomEvent<any>);
+            chatContext.onReply(new CustomEvent('reply', { detail: { message } }));
         }
     }
     
     function handleScrollTo(event: CustomEvent) {
         const messageId = event.detail.messageId;
-        const element = messagesContainer?.querySelector(`[data-message-id="${messageId}"]`);
-        if (element && messagesContainer) {
-            const containerRect = messagesContainer.getBoundingClientRect();
-            const elementRect = (element as HTMLElement).getBoundingClientRect();
-            const relativeTop = elementRect.top - containerRect.top + messagesContainer.scrollTop;
-            const containerHeight = messagesContainer.clientHeight;
-            const elementHeight = (element as HTMLElement).clientHeight;
-            const targetScrollTop = relativeTop - (containerHeight / 2) + (elementHeight / 2);
-            
-            messagesContainer.scrollTo({
-                top: targetScrollTop,
-                behavior: 'smooth'
-            });
+        void scrollToMessageById(messageId);
+    }
+
+    async function scrollToMessageById(messageId: number, opts?: { behavior?: ScrollBehavior }) {
+        if (!chatId || !messagesContainer) return;
+        const currentChatId = chatId;
+
+        const behavior = opts?.behavior ?? 'smooth';
+
+        const existing = messagesContainer.querySelector(`[data-message-id="${messageId}"]`);
+        if (existing) {
+            scrollElementIntoView(existing as HTMLElement, behavior);
+            flashMessage(messageId);
+            return;
         }
+
+        isJumping = true;
+        try {
+            await jumpToUnloadedMessage(currentChatId, messageId, behavior);
+        } finally {
+            isJumping = false;
+        }
+    }
+
+    async function jumpToUnloadedMessage(currentChatId: number, messageId: number, behavior: ScrollBehavior) {
+        let context;
+        try {
+            context = await fetchMessagesAround(currentChatId, messageId, PAGE_SIZE, PAGE_SIZE);
+        } catch (e) {
+            console.error('Failed to load message context', e);
+            return;
+        }
+
+        queryClient.setQueryData<MessageType[]>(messageKeys.list(currentChatId), mergeLocalMessages(currentChatId, context.messages));
+
+        const olderMsgs = context.messages.filter(m => m.id < messageId);
+        const newerMsgs = context.messages.filter(m => m.id > messageId);
+        hasMoreOlder = olderMsgs.length >= PAGE_SIZE;
+        hasMoreNewer = newerMsgs.length >= PAGE_SIZE;
+
+        await tick();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        const container = messagesContainer;
+        if (!container) return;
+        const targetEl = container.querySelector(`[data-message-id="${messageId}"]`);
+        if (targetEl) {
+            scrollElementIntoView(targetEl as HTMLElement, behavior);
+            flashMessage(messageId);
+        }
+    }
+
+    function scrollElementIntoView(element: HTMLElement, behavior: ScrollBehavior) {
+        if (!messagesContainer) return;
+        const containerRect = messagesContainer.getBoundingClientRect();
+        const elementRect = element.getBoundingClientRect();
+        const relativeTop = elementRect.top - containerRect.top + messagesContainer.scrollTop;
+        const containerHeight = messagesContainer.clientHeight;
+        const elementHeight = element.clientHeight;
+        const targetScrollTop = relativeTop - (containerHeight / 2) + (elementHeight / 2);
+        messagesContainer.scrollTo({
+            top: targetScrollTop,
+            behavior
+        });
+    }
+
+    function flashMessage(messageId: number) {
+        if (flashTimer) clearTimeout(flashTimer);
+        flashMessageId = messageId;
+        flashTimer = setTimeout(() => {
+            flashMessageId = null;
+            flashTimer = null;
+        }, 1800);
     }
 
     function handleMessageListClick(event: MouseEvent) {
         if (isMobileDevice()) {
-            const messageInput = document.querySelector('.message-input') as HTMLTextAreaElement;
+            const messageInput = document.querySelector<HTMLTextAreaElement>('.message-input');
             if (messageInput && document.activeElement === messageInput) {
                 event.preventDefault();
                 messageInput.focus();
             }
         }
     }
+
+    function handleContainerResize() {
+        if (!messagesContainer) return;
+
+        const height = messagesContainer.clientHeight;
+        const prevHeight = observedHeight;
+        observedHeight = height;
+        if (prevHeight == null) return;
+
+        const nextScrollTop = resolveHeightShift({
+            prevHeight,
+            nextHeight: height,
+            scrollTop: messagesContainer.scrollTop,
+            scrollHeight: messagesContainer.scrollHeight,
+            clientHeight: height,
+            anchoredToBottom: isUserAtBottom,
+            ready: didInitialScroll,
+            jumping: isJumping,
+        });
+        if (nextScrollTop == null) return;
+
+        messagesContainer.scrollTop = nextScrollTop;
+        isUserAtBottom = isAtBottom();
+    }
+
+    onMount(() => {
+        if (!messagesContainer || typeof ResizeObserver === 'undefined') return;
+        observedHeight = null;
+        const observer = new ResizeObserver(handleContainerResize);
+        observer.observe(messagesContainer);
+        return () => {
+            observedHeight = null;
+            observer.disconnect();
+        };
+    });
 </script>
 
-<div class="message-list" bind:this={messagesContainer} on:scroll={handleScroll} on:wheel|stopPropagation on:click={handleMessageListClick}>
+<div class="message-list-wrapper">
+    <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+    <div class="message-list" bind:this={messagesContainer} on:scroll={handleScroll} on:wheel|stopPropagation on:click={handleMessageListClick}>
     {#if isLoadingOlder}
         <div class="empty-state">
             <p>{$_('message_list.loading')}</p>
@@ -359,7 +649,7 @@
             <p class="hint">{emptyText.hint}</p>
         </div>
     {:else if messageList.length > 0}
-        {#each groupedMessages as group (group.dateHeader)}
+        {#each groupedMessages as group (group.dayKey)}
             <div class="date-header">
                 <span class="date-text">{group.dateHeader}</span>
             </div>
@@ -383,19 +673,23 @@
                         ? 'end'
                         : 'middle'}
                 
-                {@const replyTo = message.reply_to_message_id ? replyToMap.get(message.reply_to_message_id) : null}
+                {@const replyTo = message.reply_to_message_id ? (replyToMap.get(message.reply_to_message_id) || message.reply_to_message || null) : null}
 
-                <Message
-                    message={message}
-                    currentUserId={$profileQuery.data?.id}
-                    myMembership={myMembership}
-                    groupPosition={groupPosition}
-                    showSender={groupPosition === 'start' || groupPosition === 'single'}
-                    replyToMessage={replyTo || null}
-                    chatId={chatId}
-                    on:reply={handleReply}
-                    on:scrollTo={handleScrollTo}
-                />
+                <div class:flash={flashMessageId === message.id}>
+                    <Message
+                        message={message}
+                        currentUserId={$profileQuery.data?.id}
+                        myMembership={myMembership}
+                        groupPosition={groupPosition}
+                        showSender={groupPosition === 'start' || groupPosition === 'single'}
+                        replyToMessage={replyTo || null}
+                        chatId={chatId}
+                        chatType={effectiveChatType}
+                        menuContext={menuContext}
+                        on:reply={handleReply}
+                        on:scrollTo={handleScrollTo}
+                    />
+                </div>
             {/each}
         {/each}
     {:else if messagesLoading}
@@ -416,15 +710,33 @@
     {/if}
 </div>
 
-{#if !isUserAtBottom && messageList.length > 0}
-    <button class="scroll-to-bottom-btn" on:click={scrollToBottom} title={$_('message_list.scroll_down')}>
-        <ChevronDown size={20} />
-    </button>
-{/if}
+    {#if floatingDate}
+        <div class="floating-date" aria-hidden="true">
+            <span class="date-text">{floatingDate}</span>
+        </div>
+    {/if}
+
+    {#if !isUserAtBottom && messageList.length > 0}
+        <button class="scroll-to-bottom-btn" on:click={scrollToBottom} title={$_('message_list.scroll_down')}>
+            <ChevronDown size={20} />
+        </button>
+    {/if}
+</div>
 
 <style>
+    .message-list-wrapper {
+        flex: 1;
+        min-height: 0;
+        height: 100%;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
     .message-list {
         flex: 1;
+        min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
         padding: 10px;
@@ -432,6 +744,8 @@
         flex-direction: column;
         gap: 4px;
         position: relative;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
     }
     
     .message-list::-webkit-scrollbar {
@@ -443,26 +757,26 @@
     }
     
     .message-list::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.2);
+        background: var(--scrollbar-thumb);
         border-radius: 3px;
         transition: background 0.2s ease;
     }
     
     .message-list::-webkit-scrollbar-thumb:hover {
-        background: rgba(255, 255, 255, 0.3);
+        background: var(--scrollbar-thumb-hover);
     }
     
     .message-list::-webkit-scrollbar-thumb:active {
-        background: rgba(255, 255, 255, 0.4);
+        background: var(--scrollbar-thumb-active);
     }
     
     .message-list {
         scrollbar-width: thin;
-        scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+        scrollbar-color: var(--scrollbar-thumb) transparent;
     }
     
     .message-list:hover {
-        scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+        scrollbar-color: var(--scrollbar-thumb-hover) transparent;
     }
     
     .empty-state {
@@ -497,13 +811,38 @@
         font-size: 0.85em;
         font-weight: 500;
         opacity: 0.8;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        box-shadow: 0 1px 3px var(--shadow-color);
+    }
+
+    .floating-date {
+        position: absolute;
+        top: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 5;
+        pointer-events: none;
+        animation: floatingDateIn 0.15s ease-out;
+    }
+
+    .floating-date .date-text {
+        backdrop-filter: blur(8px);
+    }
+
+    @keyframes floatingDateIn {
+        from {
+            opacity: 0;
+            transform: translateX(-50%) translateY(-6px);
+        }
+        to {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
     }
 
     .scroll-to-bottom-btn {
         position: absolute;
-        bottom: 80px;
-        right: 20px;
+        bottom: 12px;
+        right: 16px;
         width: 48px;
         height: 48px;
         border-radius: 50%;
@@ -517,7 +856,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        box-shadow: 0 4px 12px var(--shadow-color);
         transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         z-index: 10;
         transform: translateX(0);
@@ -539,10 +878,21 @@
     .scroll-to-bottom-btn:hover {
         filter: var(--hover-filter);
         transform: translateX(-4px) scale(1.05);
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+        box-shadow: 0 6px 16px var(--shadow-color);
     }
     
     .scroll-to-bottom-btn:active {
         transform: translateX(-2px) scale(1.02);
+    }
+
+    .flash :global(.message) {
+        animation: messageFlash 1.8s ease-out;
+        border-radius: 12px;
+    }
+
+    @keyframes messageFlash {
+        0% { box-shadow: 0 0 0 0 var(--color-accent); background-color: color-mix(in srgb, var(--color-accent) 35%, transparent); }
+        60% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 40%, transparent); background-color: color-mix(in srgb, var(--color-accent) 25%, transparent); }
+        100% { box-shadow: 0 0 0 0 transparent; background-color: transparent; }
     }
 </style>

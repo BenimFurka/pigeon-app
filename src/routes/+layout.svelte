@@ -8,22 +8,28 @@
   import config from '$lib/config';
   import { changeLocale, setupI18n } from '$lib/i18n';
   import { assets } from '$app/paths';
+  import '@pigeon/shared/tokens.css';
+  import '@pigeon/shared/base.css';
   import '../styles/index.scss';
+  import '$lib/stores/variant';
+  import '$lib/stores/modifiers';
+  import '$lib/stores/accent';
+  import '$lib/stores/bubbles';
   import { loggedIn } from '$lib/stores/auth';
   import { newsEnabled } from '$lib/stores/news';
   import { getNewsForUser } from '$lib/api';
   import { connectionStatus } from '$lib/stores/connection';
-  import { chatKeys } from '$lib/queries/chats';
+  import { chatKeys, ensureSavedChat } from '$lib/queries/chats';
   import { messageKeys } from '$lib/queries/messages';
   import { profileKeys } from '$lib/queries/profile';
   import { avatarKeys } from '$lib/queries/avatar';
   import NewsModal from '$lib/components/forms/modals/NewsModal.svelte';
 
-  const initialLocale = get(config)?.app?.defaultLanguage;
+  const initialLocale = get(config).app.defaultLanguage;
   setupI18n(initialLocale);
 
   const unsubscribe: Unsubscriber = config.subscribe(($config) => {
-    const desiredLocale = $config?.app?.defaultLanguage;
+    const desiredLocale = $config.app.defaultLanguage;
     if (desiredLocale) {
       changeLocale(desiredLocale);
     }
@@ -62,7 +68,7 @@
   onMount(() => {
     let unsubAuth: (() => void) | undefined;
     let unsubConn: (() => void) | undefined;
-    let cancelled = false;
+    let cancelled = false as boolean;
 
     const onOnline = () => softRefreshServerState();
 
@@ -84,6 +90,9 @@
       unsubAuth = loggedIn.subscribe((isLoggedIn) => {
         if (isLoggedIn) {
           checkForNews();
+          void ensureSavedChat().catch((e) =>
+            console.warn('Failed to ensure Saved Messages chat:', e)
+          );
         }
       });
 
@@ -110,7 +119,7 @@
   });
 
   onDestroy(() => {
-    unsubscribe?.();
+    unsubscribe();
   });
 </script>
 
@@ -125,7 +134,7 @@
       <slot />
       {#if currentNews}
         <NewsModal 
-          isOpen={showNewsModal} 
+          open={showNewsModal} 
           news={currentNews} 
           on:close={() => showNewsModal = false} 
         />

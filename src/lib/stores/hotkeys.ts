@@ -6,7 +6,8 @@ export type HotkeyAction =
 	| 'focus_message_input'
 	| 'cancel_reply_or_edit'
 	| 'send_message'
-	| 'send_message_full_editor';
+	| 'send_message_full_editor'
+	| 'focus_search';
 
 export type HotkeyBinding = {
 	key: string;
@@ -26,7 +27,8 @@ export const DEFAULT_HOTKEYS: HotkeyConfig = {
 	focus_message_input: { key: 'Escape' },
 	cancel_reply_or_edit: { key: 'Escape' },
 	send_message: { key: 'Enter' },
-	send_message_full_editor: { key: 'Enter', ctrl: true }
+	send_message_full_editor: { key: 'Enter', ctrl: true },
+	focus_search: { key: 'k', ctrl: true }
 };
 
 function loadHotkeys(): HotkeyConfig {
@@ -75,16 +77,16 @@ export const hotkeys = createHotkeysStore();
 export const pendingEditMessageId = writable<number | null>(null);
 
 export function matchesHotkey(event: KeyboardEvent, binding: HotkeyBinding): boolean {
-	if (!binding?.key) return false;
+	if (!binding.key) return false;
 
-	const key = event.key.length === 1 ? event.key : event.key;
+	const key = typeof event.key === 'string' ? event.key : '';
 	const bindingKey = binding.key;
 
 	const keyMatches =
 		key === bindingKey ||
 		event.code === bindingKey ||
 		(bindingKey === '`' && (event.code === 'Backquote' || key === '`')) ||
-		key.toLowerCase() === bindingKey.toLowerCase();
+		(key.length > 0 && key.toLowerCase() === bindingKey.toLowerCase());
 
 	if (!keyMatches) return false;
 
@@ -106,13 +108,37 @@ export function matchesHotkey(event: KeyboardEvent, binding: HotkeyBinding): boo
 	return true;
 }
 
+const CODE_DISPLAY: Record<string, string> = {
+	Backquote: '`',
+	Minus: '-',
+	Equal: '=',
+	BracketLeft: '[',
+	BracketRight: ']',
+	Backslash: '\\',
+	Semicolon: ';',
+	Quote: "'",
+	Comma: ',',
+	Period: '.',
+	Slash: '/',
+	Space: 'Space',
+	IntlBackslash: '\\'
+};
+
+function displayKey(key: string): string {
+	if (CODE_DISPLAY[key]) return CODE_DISPLAY[key];
+	if (/^Key[A-Z]$/.test(key)) return key.slice(3);
+	if (/^Digit\d$/.test(key)) return key.slice(5);
+	if (/^Numpad\d$/.test(key)) return `Num ${key.slice(6)}`;
+	return key === ' ' ? 'Space' : key;
+}
+
 export function formatHotkey(binding: HotkeyBinding): string {
 	const parts: string[] = [];
 	if (binding.ctrl) parts.push('Ctrl');
 	if (binding.alt) parts.push('Alt');
 	if (binding.shift) parts.push('Shift');
 	if (binding.meta) parts.push('Meta');
-	parts.push(binding.key === ' ' ? 'Space' : binding.key);
+	parts.push(displayKey(binding.key));
 	return parts.join('+');
 }
 
@@ -120,7 +146,7 @@ export function bindingFromEvent(event: KeyboardEvent): HotkeyBinding | null {
 	if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return null;
 
 	return {
-		key: event.key,
+		key: typeof event.key === 'string' && event.key.length === 1 && event.code ? event.code : event.key,
 		ctrl: event.ctrlKey || undefined,
 		alt: event.altKey || undefined,
 		shift: event.shiftKey || undefined,
@@ -129,5 +155,5 @@ export function bindingFromEvent(event: KeyboardEvent): HotkeyBinding | null {
 }
 
 export function getHotkey(action: HotkeyAction): HotkeyBinding {
-	return get(hotkeys)[action] ?? DEFAULT_HOTKEYS[action];
+	return get(hotkeys)[action];
 }

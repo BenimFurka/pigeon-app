@@ -2,6 +2,29 @@ import { WidgetType } from '@codemirror/view';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 
+export class CheckboxWidget extends WidgetType {
+    constructor(readonly checked: boolean) {
+        super();
+    }
+
+    toDOM() {
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.className = 'cm-task-checkbox';
+        input.checked = this.checked;
+        input.tabIndex = -1;
+        return input;
+    }
+
+    eq(other: CheckboxWidget) {
+        return other.checked === this.checked;
+    }
+
+    ignoreEvent() {
+        return false;
+    }
+}
+
 export class CursorAnchorWidget extends WidgetType {
     constructor(readonly markText: string, readonly className: string = 'cm-cursor-anchor') {
         super();
@@ -81,7 +104,7 @@ export class HorizontalRuleWidget extends WidgetType {
         return container;
     }
 
-    eq(other: HorizontalRuleWidget) {
+    eq(_other: HorizontalRuleWidget) {
         return true;
     }
 
