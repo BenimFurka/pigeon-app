@@ -14,10 +14,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: 'macos-latest' # for Arm based macs (M1 and above).
-            args: '--target aarch64-apple-darwin'
-          - platform: 'macos-latest' # for Intel based macs.
-            args: '--target x86_64-apple-darwin'
+          #- platform: 'macos-latest'
+          #  args: '--target aarch64-apple-darwin'
+          #  continue-on-error: true
+          #- platform: 'macos-latest'
+          #  args: '--target x86_64-apple-darwin'
+          #  continue-on-error: true
           - platform: 'ubuntu-22.04'
             args: ''
           - platform: 'ubuntu-22.04-arm' # Only available in public repos.
@@ -94,6 +96,9 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          cmdline-tools-version: '11076708'
 
       - name: Setup Android NDK
         uses: nttld/setup-ndk@v1

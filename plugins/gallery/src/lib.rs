@@ -1,7 +1,8 @@
 use tauri::{
     plugin::{Builder, TauriPlugin},
-    Runtime,
+    Runtime, Manager
 };
+
 
 /// Android namespace + class name used by `register_android_plugin`.
 #[cfg(target_os = "android")]
