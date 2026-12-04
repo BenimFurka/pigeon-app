@@ -85,9 +85,11 @@
         {#if item.duration}
             <div class="duration">{formatDuration(item.duration)}</div>
         {/if}
-        {#if selected}
-            <div class="check"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
-        {/if}
+        <div class="selection-badge" class:selected aria-hidden="true">
+            {#if selected}
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg>
+            {/if}
+        </div>
     </div>
     {#if kind === 'audio'}
         <div class="name" title={item.name}>{item.name}</div>
@@ -155,18 +157,26 @@
         width: fit-content;
     }
 
-    .check {
+    .selection-badge {
         position: absolute;
         top: 6px;
         right: 6px;
         width: 22px;
         height: 22px;
         border-radius: 50%;
-        background: var(--color-accent);
-        color: var(--color-text);
+        border: 2px solid var(--on-media-text);
+        background: var(--scrim);
+        color: var(--on-media-text);
         display: flex;
         align-items: center;
         justify-content: center;
+        box-sizing: border-box;
+    }
+
+    .selection-badge.selected {
+        background: var(--color-accent);
+        border-color: var(--color-accent);
+        color: var(--color-button-text);
     }
 
     .name {

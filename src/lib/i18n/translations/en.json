@@ -461,6 +461,8 @@
     "files": "Files",
     "attach": "Attach",
     "attach_count": "{count, plural, one {Attach # item} other {Attach # items}}",
+    "selected_count": "{count, plural, one {# selected} other {# selected}}",
+    "files_empty": "No files selected yet",
     "permission_needed": "Access to media is required to show your gallery",
     "allow_access": "Allow access",
     "empty": "Nothing here yet"
