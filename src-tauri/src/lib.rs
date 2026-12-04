@@ -25,6 +25,7 @@ pub fn run() {
         .setup(|app| {
             app.handle().plugin(tauri_plugin_fs::init())?;
             app.handle().plugin(tauri_plugin_gallery::init())?;
+            app.handle().plugin(tauri_plugin_keyboard::init())?;
             if cfg!(debug_assertions) || cfg!(any(target_os = "android", target_os = "ios")) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -51,6 +52,7 @@ pub fn run() {
 #[derive(Debug, Serialize, Deserialize)]
 struct ApiResponse {
     success: bool,
+    status: u16,
     message: Option<String>,
     data: Option<serde_json::Value>,
     /// The server's error envelope: {"error": {"code": 403, "message": "..."}}
@@ -147,7 +149,7 @@ async fn make_request(options: RequestOptions) -> Result<ApiResponse, String> {
     let error = response_data.get("error").cloned();
 
     info!("Request completed with success: {}", success);
-    Ok(ApiResponse { success, message, data, error })
+    Ok(ApiResponse { success, status: status.as_u16(), message, data, error })
 }
 
 #[tauri::command]
@@ -346,7 +348,7 @@ async fn upload_attachment(options: UploadOptions) -> Result<ApiResponse, String
     let error = response_data.get("error").cloned();
 
     info!("Upload completed with success: {}", success);
-    Ok(ApiResponse { success, message, data, error })
+    Ok(ApiResponse { success, status: status.as_u16(), message, data, error })
 }
 
 #[tauri::command]

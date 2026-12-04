@@ -305,7 +305,6 @@
             mobileAttachOpen = false;
             mobileSelection = { media: [], files: [] };
             sendTyping(false);
-            queueMicrotask(() => editorComponent.focusEditor());
         } catch (err) {
             console.error('[MessageInput] Failed to send mobile attachments:', err);
             alert($_('message_input.send_failed_unknown'));
@@ -536,7 +535,9 @@
             class="send-button"
             on:click={(event) => {
                 event.preventDefault();
-                editorComponent.focusEditor();
+                if (!(mobileAttachOpen && mobileSelectionCount > 0)) {
+                    editorComponent.focusEditor();
+                }
                 handleSubmit();
             }}
             disabled={isSending || (!currentMarkdown.trim() && mobileSelectionCount === 0)}

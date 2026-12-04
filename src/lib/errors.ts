@@ -13,9 +13,13 @@ function translateKey(key: string, values?: Record<string, string | number>): st
     return text && text !== id ? text : null;
 }
 
-export function errorKeyText(key: string | null | undefined, fallback?: string | null): string {
+export function errorKeyText(
+    key: string | null | undefined,
+    fallback?: string | null,
+    values?: Record<string, string | number>
+): string {
     if (key) {
-        const text = translateKey(key);
+        const text = translateKey(key, values);
         if (text) return text;
     }
     return fallback ?? '';

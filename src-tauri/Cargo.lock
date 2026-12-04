@@ -2317,6 +2317,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-fs",
  "tauri-plugin-gallery",
+ "tauri-plugin-keyboard",
  "tauri-plugin-log",
  "thiserror 1.0.69",
  "tokio",
@@ -3581,6 +3582,16 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-gallery"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-keyboard"
 version = "0.1.0"
 dependencies = [
  "serde",

@@ -24,6 +24,7 @@ tauri = { version = "2.0.0-rc.17", features = [] }
 tauri-plugin-log = "2.0.0-rc"
 tauri-plugin-fs = "2.0.0-rc"
 tauri-plugin-gallery = { path = "../plugins/gallery" }
+tauri-plugin-keyboard = { path = "../plugins/keyboard" }
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
 tokio = { version = "1", features = ["full"] }
 tokio-tungstenite = { version = "0.20", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }

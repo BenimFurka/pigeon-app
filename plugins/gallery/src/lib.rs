@@ -3,7 +3,6 @@ use tauri::{
     Runtime, Manager
 };
 
-
 /// Android namespace + class name used by `register_android_plugin`.
 #[cfg(target_os = "android")]
 const PLUGIN_IDENTIFIER: &str = "com.furka.pigeon_app.gallery";

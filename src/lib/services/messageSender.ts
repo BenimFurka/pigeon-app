@@ -1,6 +1,9 @@
 import { session } from '$lib/session';
 import { wsService } from '$lib/ws-service';
 import { uploadAttachment } from '$lib/api';
+import { apiErrorText } from '$lib/errors';
+import { get } from 'svelte/store';
+import { t } from 'svelte-i18n';
 import type { MessageMedia, OutboundMedia, PendingAttachment } from '$lib/types/models';
 import { disposePendingAttachments, toOutboundMediaList } from '$lib/utils/media';
 
@@ -15,6 +18,14 @@ interface RetryPayload {
 
 const failedPayloads = new Map<string, RetryPayload>();
 const inFlight = new Set<string>();
+
+function describeSendError(err: unknown): string {
+    const message = err instanceof Error ? err.message : String(err ?? '');
+    if (/websocket|not connected/i.test(message)) {
+        return get(t)('message_input.send_failed_not_connected');
+    }
+    return apiErrorText(err, 'message_input.send_failed_unknown');
+}
 
 export function isSendInFlight(clientId: string): boolean {
     return inFlight.has(clientId);
@@ -107,7 +118,7 @@ async function performSend(payload: RetryPayload): Promise<void> {
     } catch (err) {
         console.error('[messageSender] Failed to send message:', err);
         failedPayloads.set(clientId, payload);
-        session.setOptimisticStatus(chatId, clientId, 'failed');
+        session.setOptimisticStatus(chatId, clientId, 'failed', describeSendError(err));
         throw err;
     } finally {
         inFlight.delete(clientId);

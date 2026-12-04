@@ -662,8 +662,7 @@
     "avatar_upload_error": "Failed to upload avatar",
     "delete": "Delete",
     "group": "Group",
-    "channel": "Channel",
-    "chat_information": "Chat Information"
+    "channel": "Channel"
   },
   "manage_members": {
     "manage_members": "Manage Members",

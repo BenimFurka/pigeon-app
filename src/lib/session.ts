@@ -789,12 +789,15 @@ export class Session {
     setOptimisticStatus(
         chatId: number,
         clientId: string,
-        status: 'sending' | 'failed'
+        status: 'sending' | 'failed',
+        statusError?: string | null
     ): void {
-        setLocalMessageStatus(chatId, clientId, status);
+        setLocalMessageStatus(chatId, clientId, status, statusError);
         this.updateMessageList(chatId, (prev) =>
             prev.map((m) =>
-                (m as any).clientId === clientId ? { ...m, status } : m
+                (m as any).clientId === clientId
+                    ? { ...m, status, status_error: statusError ?? undefined }
+                    : m
             )
         );
     }
