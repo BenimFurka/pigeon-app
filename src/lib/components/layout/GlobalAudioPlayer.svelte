@@ -130,7 +130,6 @@
 <style>
   .global-audio-player {
     background: var(--color-bg-elevated);
-    border-top: 1px solid var(--color-border);
     backdrop-filter: blur(12px);
     box-shadow: 0 -4px 12px var(--shadow-color);
     z-index: 1000;
