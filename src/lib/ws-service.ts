@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getWebSocketUrl } from '$lib/config';
+import { describeError } from '$lib/errors';
 import { getIsTauriEnvironment } from '$lib/tauri-env';
 import type { ServerMessage, ClientMessage } from '$lib/types/websocket';
 
@@ -68,7 +69,7 @@ export class WebSocketService {
       });
       this.reconnectAttempts = 0;
     } catch (error) {
-      this.setStatus('error', String(error));
+      this.setStatus('error', describeError(error));
       this.scheduleReconnect();
     }
   }

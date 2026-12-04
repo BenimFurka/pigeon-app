@@ -858,7 +858,6 @@
         gap: 8px;
         padding: 4px 12px;
         background: var(--color-bg-elevated);
-        border-bottom: 1px solid var(--color-border);
         cursor: pointer;
     }
 

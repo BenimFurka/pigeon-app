@@ -5,13 +5,15 @@
     import { createEventDispatcher } from 'svelte';
     import { Send, Paperclip, ImagePlay, Smile, Maximize2 } from 'lucide-svelte';
     import AttachmentModal from '$lib/components/forms/modals/AttachmentModal.svelte';
+    import MobileAttachmentPanel from '$lib/components/media/MobileAttachmentPanel.svelte';
     import GifPicker from '$lib/components/media/GifPicker.svelte';
     import EmojiPicker from '$lib/components/media/EmojiPicker.svelte';
     import type { GifItem } from '$lib/types/models';
     import { _ } from 'svelte-i18n';
     import { config } from '$lib/config';
     import { toAbsoluteMediaUrl } from '$lib/media-cache';
-    import { getMediaTypeName, toOutboundMediaList } from '$lib/utils/media';
+    import { createPendingAttachment, getMediaTypeName, toOutboundMediaList } from '$lib/utils/media';
+    import { galleryMockEnabled, isAndroidTauri, readGalleryFile, type GalleryMediaItem } from '$lib/utils/gallery';
     import { sendMessageWithAttachments } from '$lib/services/messageSender';
     import { hotkeys } from '$lib/stores/hotkeys';
     import CodeMirrorEditor from '$lib/components/editor/CodeMirrorEditor.svelte';
@@ -46,6 +48,8 @@
     let pastedFiles: File[] = [];
     let composerPending: PendingAttachment[] = [];
     let isSending = false;
+    let mobileAttachOpen = false;
+    let mobileSelection: { media: GalleryMediaItem[]; files: File[] } = { media: [], files: [] };
 
     // Computed values
     $: replyToMessage = chatContext.replyToMessage;
@@ -58,6 +62,7 @@
         || hasPermission(permissionsMask, Permission.SEND_AUDIO)
         || hasPermission(permissionsMask, Permission.SEND_DOCUMENTS);
     $: canSendGifs = hasPermission(permissionsMask, Permission.SEND_GIFS);
+    $: mobileSelectionCount = mobileSelection.media.length + mobileSelection.files.length;
 
     $: placeholderKey = replyToMessage
         ? (isMobile ? 'message_input.write_reply_short' : 'message_input.write_reply')
@@ -116,6 +121,15 @@
 
     export async function handleSubmit(_attachmentIds?: number[], media?: MessageMedia[]) {
         const content = currentMarkdown.trim();
+
+        if (mobileAttachOpen && (content || mobileSelectionCount > 0)) {
+            if (mobileSelectionCount > 0) {
+                await sendMobileSelection(content);
+                return;
+            }
+            mobileAttachOpen = false;
+            mobileSelection = { media: [], files: [] };
+        }
 
         if (!chatId) {
             if (!content && !media?.length) return;
@@ -253,6 +267,62 @@
         queueMicrotask(() => editorComponent.focusEditor());
     }
 
+    async function sendMobileSelection(content: string) {
+        const { media, files } = mobileSelection;
+        if ((!content && media.length === 0 && files.length === 0) || isSending) return;
+
+        if (chatId && wsService.getStatus() !== 'connected') {
+            console.error('[MessageInput] WebSocket not connected, attachments not sent');
+            alert($_('message_input.send_failed_not_connected'));
+            return;
+        }
+
+        isSending = true;
+        try {
+            const pending: PendingAttachment[] = [];
+            for (const item of media) {
+                pending.push(createPendingAttachment(await readGalleryFile(item)));
+            }
+            for (const file of files) {
+                pending.push(createPendingAttachment(file));
+            }
+
+            if (!chatId) {
+                dispatch('ephemeralSend', { content, pending });
+            } else {
+                await sendMessageWithAttachments({
+                    chatId,
+                    content,
+                    replyTo: replyToMessage?.id ?? undefined,
+                    pending,
+                });
+                dispatch('clearReply');
+                chatContext.onClearReply();
+            }
+
+            editorComponent.clearEditor();
+            currentMarkdown = '';
+            mobileAttachOpen = false;
+            mobileSelection = { media: [], files: [] };
+            sendTyping(false);
+            queueMicrotask(() => editorComponent.focusEditor());
+        } catch (err) {
+            console.error('[MessageInput] Failed to send mobile attachments:', err);
+            alert($_('message_input.send_failed_unknown'));
+        } finally {
+            isSending = false;
+        }
+    }
+
+    function handleMobileAttachClose() {
+        mobileAttachOpen = false;
+        mobileSelection = { media: [], files: [] };
+    }
+
+    function handleMobileSelection(event: CustomEvent<{ media: GalleryMediaItem[]; files: File[] }>) {
+        mobileSelection = event.detail;
+    }
+
     function handleModalClose() {
         attachmentModalOpen = false;
         pastedText = '';
@@ -272,6 +342,11 @@
     }
 
     function openAttachmentModal() {
+        if (isMobile && (isAndroidTauri() || galleryMockEnabled())) {
+            mobileAttachOpen = true;
+            mobileSelection = { media: [], files: [] };
+            return;
+        }
         attachmentModalOpen = true;
     }
 
@@ -365,7 +440,15 @@
             <button class="cancel-reply" on:click={handleCancelReply} title={$_('message_input.cancel_reply')}>×</button>
         </div>
     {/if}
-    
+
+    {#if mobileAttachOpen}
+        <MobileAttachmentPanel
+            allowedPermissions={permissionsMask}
+            on:close={handleMobileAttachClose}
+            on:selection={handleMobileSelection}
+        />
+    {/if}
+
     <div class="input-wrapper" on:paste={handlePaste}>
         {#if canAttachFiles}
         <button
@@ -456,7 +539,7 @@
                 editorComponent.focusEditor();
                 handleSubmit();
             }}
-            disabled={isSending || !currentMarkdown.trim()}
+            disabled={isSending || (!currentMarkdown.trim() && mobileSelectionCount === 0)}
             title={formatSendKeyHint(sendKeyBinding)}
             aria-label={$_('message_input.send_message')}
         >

@@ -4,6 +4,7 @@
     import { modalStack, modalStackActions, LAYER_BASE, type ModalEntry } from '$lib/stores/modalStack';
     import { X, Check, Images, Music, FileText, Loader2 } from 'lucide-svelte';
     import { _, format } from 'svelte-i18n';
+    import { describeError } from '$lib/errors';
     import GalleryCell from './GalleryCell.svelte';
     import {
         listGalleryMedia,
@@ -66,7 +67,7 @@
             offset += page.length;
             hasMore = page.length === PAGE_SIZE;
         } catch (e) {
-            error = e instanceof Error ? e.message : String(e);
+            error = describeError(e);
             hasMore = false;
         } finally {
             loading = false;
@@ -88,7 +89,7 @@
         try {
             permissions = await requestGalleryPermissions([tab]);
         } catch (e) {
-            error = e instanceof Error ? e.message : String(e);
+            error = describeError(e);
             return;
         }
         if (permissions[tab]) {
@@ -124,7 +125,7 @@
                 files.push(await readGalleryFile(item));
             }
         } catch (e) {
-            error = e instanceof Error ? e.message : String(e);
+            error = describeError(e);
             reading = false;
             return;
         }

@@ -252,6 +252,37 @@
         height: 40px;
         width: auto;
         min-width: 160px;
+        box-sizing: border-box;
+        appearance: none;
+        -webkit-appearance: none;
+        -moz-appearance: none;
+        padding: 0 36px 0 12px;
+        background-color: var(--color-bg-elevated);
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 12px center;
+        background-size: 16px;
+        border-radius: var(--radius-md);
+        color: var(--color-text);
+        font-size: 14px;
+        cursor: pointer;
+        transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+
+    .role-select:focus {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--color-accent-soft);
+    }
+
+    .role-select:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .role-select option {
+        background: var(--color-bg-elevated);
+        color: var(--color-text);
     }
 
     .permission-section {
