@@ -6,10 +6,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.tauri.annotation.Command
+import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
+@TauriPlugin
 class KeyboardPlugin(private val activity: Activity) : Plugin(activity) {
 
     private var webView: WebView? = null
@@ -17,22 +19,23 @@ class KeyboardPlugin(private val activity: Activity) : Plugin(activity) {
 
     override fun load(webView: WebView) {
         this.webView = webView
-        val decorView = activity.window.decorView
-        ViewCompat.setOnApplyWindowInsetsListener(decorView) { _, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
             val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            val density = webView.resources.displayMetrics.density
+            val density = view.resources.displayMetrics.density
             imeHeightCss = if (density > 0f) imeBottom / density else imeBottom.toFloat()
-            webView.evaluateJavascript(
-                "window.dispatchEvent(new CustomEvent('pigeon:ime-inset',{detail:{height:${imeHeightCss}}}))",
-                null
-            )
+            view.post {
+                view.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('pigeon:ime-inset',{detail:{height:${imeHeightCss}}}))",
+                    null
+                )
+            }
             insets
         }
-        ViewCompat.requestApplyInsets(decorView)
+        ViewCompat.requestApplyInsets(webView)
     }
 
     override fun onDestroy(activity: AppCompatActivity) {
-        ViewCompat.setOnApplyWindowInsetsListener(activity.window.decorView, null)
+        webView?.let { ViewCompat.setOnApplyWindowInsetsListener(it, null) }
         webView = null
         imeHeightCss = 0f
     }
