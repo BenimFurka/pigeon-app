@@ -1,10 +1,12 @@
 import { browser } from '$app/environment';
 import { goto } from '$app/navigation';
+import { base } from '$app/paths';
 
 export async function softNavigate(url: string) {
     if (!browser) return;
     try {
-        await goto(url);
+        const target = url.startsWith('/') ? `${base}${url}` : url;
+        await goto(target);
     } catch (error) {
         console.error('[softNavigate] Navigation failed', error);
     }
