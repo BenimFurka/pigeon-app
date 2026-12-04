@@ -23,8 +23,8 @@ class KeyboardPlugin(private val activity: Activity) : Plugin(activity) {
             val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             val density = view.resources.displayMetrics.density
             imeHeightCss = if (density > 0f) imeBottom / density else imeBottom.toFloat()
-            view.post {
-                view.evaluateJavascript(
+            webView.post {
+                webView.evaluateJavascript(
                     "window.dispatchEvent(new CustomEvent('pigeon:ime-inset',{detail:{height:${imeHeightCss}}}))",
                     null
                 )
