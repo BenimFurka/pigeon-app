@@ -597,8 +597,7 @@
     "avatar_upload_error": "Не удалось загрузить аватар",
     "delete": "Удалить",
     "group": "Группа",
-    "channel": "Канал",
-    "chat_information": "Информация о чате"
+    "channel": "Канал"
   },
   "manage_members": {
     "manage_members": "Управление участниками",

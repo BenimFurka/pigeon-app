@@ -84,6 +84,10 @@
     $: readersWatermark = showReadReceipts && chatId != null ? $readReceipts[chatId] ?? null : null;
     $: isRead = isOwn && isMessageRead(message.id, readersWatermark);
     $: statusIcon = !isOwn ? null : message.status === 'failed' ? 'failed' : message.status === 'sending' ? 'sending' : isRead ? 'read' : 'sent';
+    $: sendError = statusIcon === 'failed' ? message.status_error ?? null : null;
+    $: failedSendTitle = sendError
+        ? `${$_('message.send_failed_retry')}: ${sendError}`
+        : $_('message.send_failed_retry');
     $: isMenuOpen = $menuStore.openMenu?.messageId === message.id && $menuStore.openMenu.contextId === menuContext;
     $: messageReactions = $reactions[message.id] || message.reactions || [];
     $: canReply = Boolean(myMembership && canSendAny(myMembership.permissions));
@@ -603,6 +607,10 @@
                         <LinkPreviewCard url={linkPreviewUrl} />
                     {/if}
 
+                    {#if sendError}
+                        <div class="send-error">{sendError}</div>
+                    {/if}
+
                     {#if messageReactions.length === 0}
                         <div class="bubble-footer">
                             {#if message.edited_at}
@@ -623,8 +631,8 @@
                                 <button
                                     type="button"
                                     class="status-icon failed"
-                                    title={$_('message.send_failed_retry')}
-                                    aria-label={$_('message.send_failed_retry')}
+                                    title={failedSendTitle}
+                                    aria-label={failedSendTitle}
                                     data-prevent-menu
                                     on:click|stopPropagation={handleRetrySend}
                                 >
@@ -680,8 +688,8 @@
                                 <button
                                     type="button"
                                     class="status-icon failed"
-                                    title={$_('message.send_failed_retry')}
-                                    aria-label={$_('message.send_failed_retry')}
+                                    title={failedSendTitle}
+                                    aria-label={failedSendTitle}
                                     data-prevent-menu
                                     on:click|stopPropagation={handleRetrySend}
                                 >
@@ -1176,6 +1184,13 @@
 
     .edited-time {
         margin-top: auto;
+    }
+
+    .send-error {
+        color: var(--color-danger);
+        font-size: 0.75em;
+        opacity: 0.9;
+        margin-top: 2px;
     }
 
     .message-row {

@@ -2,11 +2,14 @@ package com.furka.pigeon_app.gallery
 
 import android.Manifest
 import android.app.Activity
+import android.content.ContentResolver
 import android.content.ContentUris
+import android.database.Cursor
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Size
@@ -102,6 +105,15 @@ class GalleryPlugin(private val activity: Activity) : Plugin(activity) {
         val kind = args.kind ?: "media"
         val offset = (args.offset ?: 0).coerceAtLeast(0)
         val limit = (args.limit ?: PAGE_SIZE).coerceIn(1, MAX_PAGE_SIZE)
+        val granted = if (kind == "audio") {
+            allGranted(audioPermissions())
+        } else {
+            allGranted(mediaPermissions())
+        }
+        if (!granted) {
+            invoke.reject(if (kind == "audio") "Audio permission not granted" else "Media permission not granted")
+            return
+        }
         try {
             val items = if (kind == "audio") {
                 queryAudio(offset, limit)
@@ -110,7 +122,7 @@ class GalleryPlugin(private val activity: Activity) : Plugin(activity) {
             }
             invoke.resolveObject(items)
         } catch (e: Exception) {
-            invoke.reject("Failed to list media", e)
+            invoke.reject("Failed to list media: ${e.javaClass.simpleName}: ${e.message}", e)
         }
     }
 
@@ -180,6 +192,36 @@ class GalleryPlugin(private val activity: Activity) : Plugin(activity) {
 
     // region mediastore queries
 
+    private fun queryCursor(
+        collection: Uri,
+        projection: Array<String>,
+        selection: String?,
+        offset: Int,
+        limit: Int
+    ): Cursor? {
+        return if (sdkInt() >= Build.VERSION_CODES.Q) {
+            val queryArgs = Bundle().apply {
+                putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
+                putInt(ContentResolver.QUERY_ARG_OFFSET, offset)
+                putStringArray(
+                    ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                    arrayOf(MediaStore.MediaColumns.DATE_ADDED)
+                )
+                putInt(
+                    ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                    ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
+                )
+                if (selection != null) {
+                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                }
+            }
+            resolver.query(collection, projection, queryArgs, null)
+        } else {
+            val sortOrder = "${MediaStore.MediaColumns.DATE_ADDED} DESC LIMIT $limit OFFSET $offset"
+            resolver.query(collection, projection, selection, null, sortOrder)
+        }
+    }
+
     private fun queryMediaFiles(offset: Int, limit: Int): List<Map<String, Any>> {
         val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
         val projection = arrayOf(
@@ -195,10 +237,8 @@ class GalleryPlugin(private val activity: Activity) : Plugin(activity) {
         if (sdkInt() >= Build.VERSION_CODES.Q) {
             selection += " AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
         }
-        val sortOrder = "${MediaStore.MediaColumns.DATE_ADDED} DESC LIMIT $limit OFFSET $offset"
-
         val items = mutableListOf<Map<String, Any>>()
-        resolver.query(collection, projection, selection, null, sortOrder)?.use { cursor ->
+        queryCursor(collection, projection, selection, offset, limit)?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
             val mimeCol = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
@@ -242,10 +282,8 @@ class GalleryPlugin(private val activity: Activity) : Plugin(activity) {
         } else {
             null
         }
-        val sortOrder = "${MediaStore.MediaColumns.DATE_ADDED} DESC LIMIT $limit OFFSET $offset"
-
         val items = mutableListOf<Map<String, Any>>()
-        resolver.query(collection, projection, selection, null, sortOrder)?.use { cursor ->
+        queryCursor(collection, projection, selection, offset, limit)?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
             val titleCol = cursor.getColumnIndex(MediaStore.MediaColumns.TITLE)

@@ -26,13 +26,14 @@ export function addLocalMessage(chatId: number, message: LocalMessage): void {
 export function setLocalMessageStatus(
     chatId: number,
     clientId: string,
-    status: LocalMessageStatus
+    status: LocalMessageStatus,
+    statusError?: string | null
 ): void {
     const current = list(chatId);
     const index = current.findIndex((m) => m.clientId === clientId);
     if (index === -1) return;
     const next = [...current];
-    next[index] = { ...next[index], status };
+    next[index] = { ...next[index], status, status_error: statusError ?? undefined };
     localByChat.set(chatId, next);
 }
 

@@ -11,7 +11,8 @@
         requestPasswordReset,
         verifyPasswordReset,
         authError,
-        authErrorKey
+        authErrorKey,
+        authErrorValues
     } from '$lib/stores/auth';
     import { writable } from 'svelte/store';
     import type { InputItem } from '$lib/types/components';
@@ -157,6 +158,7 @@
 	function switchView(newView: string) {
 		authError.set(null);
 		authErrorKey.set(null);
+		authErrorValues.set(null);
 		view = newView;
 	}
 
@@ -192,7 +194,7 @@
 	{/if}
 
 	{#if $authError || $authErrorKey}
-		<div class="error">{errorKeyText($authErrorKey, $authError)}</div>
+		<div class="error">{errorKeyText($authErrorKey, $authError, $authErrorValues ?? undefined)}</div>
 	{/if}
 
 		<Form

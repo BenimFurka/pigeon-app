@@ -122,7 +122,12 @@ function toApiRequestError(err: unknown, fallback = 'Request failed'): ApiReques
         const message = err instanceof Error ? err.message : 'Network unavailable';
         return new ApiRequestError(message, 'network', undefined, 'network.unavailable');
     }
-    const message = err instanceof Error ? err.message : fallback;
+    const message =
+        typeof err === 'string' && err
+            ? err
+            : err instanceof Error
+              ? err.message
+              : fallback;
     return new ApiRequestError(message, 'unknown', undefined, 'request.failed');
 }
 
@@ -176,7 +181,20 @@ export async function makeRequest<T = any>(
                     res.error,
                     'request.failed',
                     'Request failed',
-                    statusFromErrorBody(res.error)
+                    res.status ?? statusFromErrorBody(res.error)
+                );
+            }
+
+            const httpStatus =
+                typeof res.status === 'number' && res.status >= 400
+                    ? res.status
+                    : undefined;
+            if (res.success === false || httpStatus !== undefined) {
+                throw apiErrorToRequestError(
+                    { code: httpStatus ?? res.status ?? 0, message: res.message ?? 'Request failed' },
+                    'request.failed',
+                    res.message ?? 'Request failed',
+                    httpStatus
                 );
             }
 
@@ -475,7 +493,25 @@ export async function uploadAttachment(
                 });
 
                 if (isApiError(res)) {
-                    throw apiErrorToRequestError(res.error, 'upload.failed', 'Upload failed');
+                    throw apiErrorToRequestError(
+                        res.error,
+                        'upload.failed',
+                        'Upload failed',
+                        res.status ?? statusFromErrorBody(res.error)
+                    );
+                }
+
+                const httpStatus =
+                    typeof res.status === 'number' && res.status >= 400
+                        ? res.status
+                        : undefined;
+                if (res.success === false || httpStatus !== undefined) {
+                    throw apiErrorToRequestError(
+                        { code: httpStatus ?? res.status ?? 0, message: res.message ?? 'Upload failed' },
+                        'upload.failed',
+                        res.message ?? 'Upload failed',
+                        httpStatus
+                    );
                 }
 
                 return res;

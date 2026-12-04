@@ -2,11 +2,15 @@ export interface ApiError {
     code: number;
     message: string;
     key?: string;
+    values?: Record<string, string | number>;
 }
 
 export interface ApiResponse<T = unknown> {
     data?: T;
     error?: ApiError;
+    success?: boolean;
+    status?: number;
+    message?: string;
 }
 
 export interface User {
@@ -359,6 +363,7 @@ export interface Message {
     media: MessageMedia[] | null;
     reactions: MessageReaction[] | null;
     status?: MessageStatus;
+    status_error?: string;
     clientId?: string;
     new_chat_members?: UserPublic[] | null;
     left_chat_member?: UserPublic | null;

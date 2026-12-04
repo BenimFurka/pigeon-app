@@ -6,6 +6,7 @@ export const loggedIn = writable<boolean>(false);
 export const currentUser = writable<UserPublic | null>(null);
 export const authError = writable<string | null>(null);
 export const authErrorKey = writable<string | null>(null);
+export const authErrorValues = writable<Record<string, string | number> | null>(null);
 export const authNetworkDegraded = writable<boolean>(false);
 export const authInitialized = writable<boolean>(false);
 
@@ -26,6 +27,7 @@ async function makeAuthRequest<T = any>(endpoint: string, body?: any, includeAut
         const errorMessage = err?.message || 'An unknown error occurred';
         authError.set(errorMessage);
         authErrorKey.set(err instanceof ApiRequestError ? err.key ?? null : null);
+        authErrorValues.set(err instanceof ApiRequestError ? err.values ?? null : null);
         return { status: err?.status };
     }
 }
