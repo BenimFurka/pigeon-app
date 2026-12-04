@@ -1,6 +1,7 @@
 import { writable } from 'svelte/store';
 import type { AudioMedia, VoiceMedia } from '$lib/types/models';
 import { resolveMediaUrl } from '$lib/media-cache';
+import { describeError } from '$lib/errors';
 
 export type AudioPlaybackState = {
   media: (AudioMedia | VoiceMedia) | null;
@@ -79,7 +80,7 @@ function createAudioPlayerStore() {
       update((state) => ({
         ...state,
         isLoading: false,
-        error: err instanceof Error ? err.message : String(err),
+        error: describeError(err),
       }));
     }
   }

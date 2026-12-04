@@ -21,6 +21,21 @@ export function errorKeyText(key: string | null | undefined, fallback?: string |
     return fallback ?? '';
 }
 
+export function describeError(err: unknown, fallback = 'Unknown error'): string {
+    if (err instanceof Error) return err.message;
+    if (typeof err === 'string') return err;
+    if (err && typeof err === 'object') {
+        const message = (err as { message?: unknown }).message;
+        if (typeof message === 'string' && message) return message;
+        try {
+            return JSON.stringify(err);
+        } catch {
+            return fallback;
+        }
+    }
+    return err == null ? fallback : String(err);
+}
+
 export function apiErrorText(err: unknown, fallbackId?: string): string {
     const e = err as ErrorLike | null | undefined;
     if (e?.key) {
