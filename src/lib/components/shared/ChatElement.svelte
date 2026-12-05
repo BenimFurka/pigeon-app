@@ -13,6 +13,7 @@
     import { renderMarkdownInline } from '$lib/utils/markdown';
     import { formatCount } from '$lib/utils/count';
     import { Eye, Bookmark } from 'lucide-svelte';
+    import { draftsMap } from '$lib/stores/drafts';
 
     // Props
     export let chat: ChatPreview;
@@ -33,6 +34,8 @@
     // Computed values
     $: counterpartId = chat.chat_type === ChatType.DM ? chat.other_user?.id ?? null : null;
     $: isSaved = chat.chat_type === ChatType.SAVED;
+    $: draft = $draftsMap[Number(chat.id)];
+    $: renderedDraftContent = draft?.content ? renderMarkdownInline(draft.content, { mathPlaceholder: $_('common.formula') }) : '';
     $: renderedLastMessageContent = chat.last_message?.content ? renderMarkdownInline(chat.last_message.content, { mathPlaceholder: $_('common.formula') }) : '';
 
     $: lastMessageViews = chat.chat_type === ChatType.CHANNEL ? chat.last_message?.views_count ?? 0 : 0;
@@ -128,7 +131,13 @@
             </span>
         </div>
         <div class="last-message">
-            {#if chat.last_message}
+            {#if draft}
+                <span class="last-message-content draft-preview">
+                    <span class="draft-label">{$_('chat_element.draft')}:</span>
+                    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                    <span class="message-text-preview markdown-inline">{@html renderedDraftContent}</span>
+                </span>
+            {:else if chat.last_message}
                 {#if chat.last_user && !isSaved}
                     <span class="sender-name">{chat.last_user.name}: </span>
                 {/if}
@@ -334,6 +343,16 @@
     .last-message.empty {
         font-style: italic;
         opacity: 0.5;
+    }
+
+    .draft-label {
+        color: var(--color-accent);
+        font-weight: 500;
+        flex-shrink: 0;
+    }
+
+    .draft-preview .message-text-preview {
+        color: var(--color-text);
     }
 
     .views-count {

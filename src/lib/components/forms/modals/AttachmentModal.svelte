@@ -25,7 +25,7 @@
 
     // Event dispatcher
     const dispatch = createEventDispatcher<{
-        close: void;
+        close: { content: string; pending: PendingAttachment[] };
         sent: { content: string; pending: PendingAttachment[] };
         openFullEditor: { content: string; pending: PendingAttachment[] };
     }>();
@@ -54,8 +54,14 @@
 
     // Event handlers
     function handleClose() {
+        const closedContent = messageContent;
+        const closedPending = [...pending];
         resetState();
-        dispatch('close');
+        dispatch('close', { content: closedContent, pending: closedPending });
+    }
+
+    export function getComposerState(): { content: string; pending: PendingAttachment[] } {
+        return { content: messageContent, pending: [...pending] };
     }
 
     function handleFileSelect(event: Event) {
@@ -107,7 +113,7 @@
         error = null;
         isDragging = false;
         hasInitialized = false;
-        dispatch('close');
+        dispatch('close', { content: '', pending: [] });
     }
 
     function handleOpenFullEditor() {
@@ -122,7 +128,7 @@
         error = null;
         isDragging = false;
         hasInitialized = false;
-        dispatch('close');
+        dispatch('close', { content: '', pending: [] });
     }
 
     // Utility functions
@@ -165,7 +171,6 @@
     }
 
     function resetState() {
-        disposePendingAttachments(pending);
         pending = [];
         messageContent = '';
         error = null;

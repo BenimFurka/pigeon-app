@@ -29,6 +29,9 @@
     const dispatch = createEventDispatcher<{ change: { markdown: string }; submit: void }>();
 
     const editorId = nextEditorId++;
+    const coarsePointer = typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(pointer: coarse)').matches;
 
     let editorContainer: HTMLDivElement;
     let view: EditorView | null = null;
@@ -116,6 +119,9 @@
     function handleWrapperKeydown(event: KeyboardEvent) {
         if (event.isComposing) return;
         if (wasMentionKeyHandled()) return;
+
+        const bindingHasModifiers = Boolean(sendKeyBinding.ctrl || sendKeyBinding.alt || sendKeyBinding.meta || sendKeyBinding.shift);
+        if (coarsePointer && !bindingHasModifiers) return;
 
         if (matchesHotkey(event, sendKeyBinding)) {
             event.preventDefault();
@@ -398,7 +404,7 @@
         border-radius: var(--radius-md); transition: border-color 0.2s, box-shadow 0.2s; display: flex; flex-direction: column;
     }
     .cm-wrapper.compact { min-height: 40px; max-height: 200px; overflow-y: auto; }
-    .cm-wrapper.full { flex: 1; min-height: 0; border-radius: 0; border: none; background: transparent; }
+    .cm-wrapper.full { flex: 1; min-width: 0; min-height: 0; border-radius: 0; border: none; background: transparent; }
     .cm-wrapper:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--color-accent-soft); }
     .cm-wrapper.full:focus-within { box-shadow: none; }
     .cm-wrapper::-webkit-scrollbar { width: 4px; }

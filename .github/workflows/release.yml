@@ -62,6 +62,7 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VITE_SERVERS: ${{ vars.PIGEON_SERVERS }}
         with:
           tagName: app-v__VERSION__ # the action automatically replaces __VERSION__ with the app version.
           releaseName: 'App v__VERSION__'
@@ -203,6 +204,7 @@ jobs:
         run: npm run android:build -- --split-per-abi
         env:
           NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          VITE_SERVERS: ${{ vars.PIGEON_SERVERS }}
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4

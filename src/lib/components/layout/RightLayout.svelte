@@ -47,6 +47,10 @@
         requestSearchFocus,
     } from '$lib/stores/searchQuery';
     import { useSearch } from '$lib/queries/search';
+    import { fetchMessagesAround, messageKeys } from '$lib/queries/messages';
+    import { deleteDraft } from '$lib/queries/drafts';
+    import { draftKeyFor } from '$lib/stores/drafts';
+    import type { Message } from '$lib/types/models';
 
     // Props
     export let selectedChat: ChatPreview | null = null;
@@ -367,6 +371,31 @@
     function handleReply(event: CustomEvent) { replyToMessage = event.detail.message || null; }
     function handleClearReply() { replyToMessage = null; }
 
+    async function handleRestoreReply(event: CustomEvent<{ messageId: number }>) {
+        const chatId = selectedChat?.id;
+        const messageId = event.detail.messageId;
+        if (!chatId || chatId <= 0 || !messageId) return;
+
+        const numericChatId = Number(chatId);
+        const cached = queryClient.getQueryData<Message[]>(messageKeys.list(numericChatId));
+        let found = cached?.find((m) => m.id === messageId) ?? null;
+
+        if (!found) {
+            try {
+                const ctx = await fetchMessagesAround(numericChatId, messageId, 1, 0);
+                found = ctx.messages.find((m) => m.id === ctx.targetId)
+                    ?? ctx.messages.find((m) => m.id === messageId)
+                    ?? null;
+            } catch (err) {
+                console.debug('[RightLayout] Failed to load draft reply message:', err);
+            }
+        }
+
+        if (found && selectedChat?.id === chatId) {
+            replyToMessage = found;
+        }
+    }
+
     function handleSearchRequest() {
         if (isMobile) {
             mobileSearchMode = 'jump';
@@ -495,6 +524,7 @@
                 member_ids: [otherId],
             } as any);
             if (result.id) {
+                void deleteDraft(-Number(otherId));
                 dispatch('select', { chat: result });
                 if (pending && pending.length > 0) {
                     await sendMessageWithAttachments({
@@ -661,6 +691,7 @@
                 {chatContext}
                 chatId={null}
                 on:ephemeralSend={({ detail }) => void sendEphemeralMessage(detail.content, detail.pending, detail.media)}
+                on:restoreReply={handleRestoreReply}
                 bind:this={messageInputComponent}
                 on:openFullEditor={handleOpenFullEditor}
             />
@@ -669,6 +700,7 @@
                 {chatContext}
                 chatId={Number(selectedChat.id)}
                 {myMembership}
+                on:restoreReply={handleRestoreReply}
                 bind:this={messageInputComponent}
                 on:openFullEditor={handleOpenFullEditor}
             />
@@ -777,19 +809,20 @@
         {editingMessage}
         on:saveEdit={handleSaveEdit}
         on:close={(event) => {
-            const { draft = '', pending = [] } = event.detail ?? {};
+            const { draft = '', pending = [], mobileSelection = null } = event.detail ?? {};
             const wasEditing = editingMessage != null;
             fullEditorDraft = '';
             fullEditorPending = [];
             editingMessage = null;
             isFullEditorOpen = false;
             if (!wasEditing) {
-                messageInputComponent?.openComposerWith?.(draft, pending);
+                messageInputComponent?.openComposerWith?.(draft, pending, mobileSelection);
             }
         }}
         on:send={async (event) => {
             const { content, media, pending } = event.detail;
-            
+            const draftKey = draftKeyFor(selectedChat);
+
             if (selectedChat && selectedChat.id > 0) {
                 if (pending && pending.length > 0) {
                     try {
@@ -818,6 +851,7 @@
 
                     wsService.send({ type: 'send_message', data: messageData });
                 }
+                if (draftKey != null) void deleteDraft(draftKey);
                 fullEditorDraft = '';
             } else if (isEphemeralDm) {
                 await sendEphemeralMessage(content, pending, media);

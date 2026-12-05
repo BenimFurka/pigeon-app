@@ -2,7 +2,7 @@
     import { useChats } from '$lib/queries/chats';
     import SearchResultsList from '$lib/components/layout/SearchResultsList.svelte';
     import ChatElement from '$lib/components/shared/ChatElement.svelte';
-    import { ChatType, type ChatPreview, type UserPublic } from '$lib/types/models';
+    import { ChatType, type ChatPreview, type UserPublic, type MessageDraft } from '$lib/types/models';
     import { createEventDispatcher, onMount } from 'svelte';
     import { cubicOut } from 'svelte/easing';
     import type { TransitionConfig } from 'svelte/transition';
@@ -16,6 +16,8 @@
     import { get } from 'svelte/store';
     import { loggedIn } from '$lib/stores/auth';
     import { emptySearchView, type SearchViewState } from '$lib/utils/searchState';
+    import { useDrafts, migrateEphemeralDrafts } from '$lib/queries/drafts';
+    import { draftsMap } from '$lib/stores/drafts';
 
     import { apiErrorText } from '$lib/errors';
     // Props
@@ -28,6 +30,7 @@
 
     // Queries and stores
     const chatsQuery = useChats();
+    useDrafts();
 
     // State
     let pendingChatId: number | null = null;
@@ -48,6 +51,8 @@
     $: isLoading = Boolean($chatsQuery.isLoading);
     $: error = $chatsQuery.error ? apiErrorText($chatsQuery.error) : null;
     $: hasCachedChats = chatList.length > 0;
+
+    $: migrateEphemeralDrafts(chatList, Object.values($draftsMap).filter((d): d is MessageDraft => d != null));
 
     // Reactive statements
     $: if (pendingChatId !== null && chatList.length) {

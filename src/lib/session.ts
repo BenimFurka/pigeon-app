@@ -16,6 +16,7 @@ import { makeRequest, isNetworkError } from '$lib/api';
 import { notificationService } from '$lib/notificationService';
 import { clearPersistedQueryCache } from '$lib/query-persist';
 import { clearMediaCache } from '$lib/media-cache';
+import { restoreActiveSession, clearSessionSnapshot, getActiveServerId } from '$lib/stores/servers';
 import {
     addLocalMessage,
     confirmLocalMessage,
@@ -106,6 +107,16 @@ export class Session {
             poll_voted: (msg) => this.handlePollVoted(msg.data),
             poll_closed: (msg) => this.handlePollClosed(msg.data),
             poll_updated: (msg) => this.handlePollUpdated(msg.data),
+            draft_updated: (msg) => {
+                import('$lib/queries/drafts').then(({ applyDraftUpdated }) => {
+                    applyDraftUpdated(msg.data.draft);
+                });
+            },
+            draft_deleted: (msg) => {
+                import('$lib/queries/drafts').then(({ applyDraftDeleted }) => {
+                    applyDraftDeleted(msg.data.chat_id);
+                });
+            },
             error: (msg) => this.handleError(msg.data),
         };
 
@@ -121,6 +132,7 @@ export class Session {
     }
 
     async checkAuthState(): Promise<void> {
+        restoreActiveSession();
         if (!this.hasValidTokens()) {
             loggedIn.set(false);
             return;
@@ -724,6 +736,15 @@ export class Session {
         }
     }
 
+    prepareForServerSwitch(): void {
+        this.clearTokenRefresh();
+        this.clearMessageHandlers();
+
+        presence.clear();
+        typing.clear();
+        clearLocalMessages();
+    }
+
     clearSession(): void {
         wsService.disconnect();
         this.clearTokenRefresh();
@@ -735,6 +756,7 @@ export class Session {
 
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
+        clearSessionSnapshot(getActiveServerId());
 
         queryClient.clear();
         void clearPersistedQueryCache();

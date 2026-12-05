@@ -25,6 +25,11 @@
     export let variant: 'panel' | 'bare' = 'panel';
     export let ariaLabel: string = '';
     export let isTop: boolean = false;
+    export let mobileFullscreen: boolean = true;
+
+    const coarsePointer = typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(pointer: coarse)').matches;
 
     // Event dispatcher
     const dispatch = createEventDispatcher<{ close: void; back: void; edit: void }>();
@@ -50,7 +55,7 @@
     } else if (!open && entry) {
         modalStackActions.close(entry.id);
         entry = null;
-        if (previouslyFocused && typeof document !== 'undefined' && document.contains(previouslyFocused)) {
+        if (!coarsePointer && previouslyFocused && typeof document !== 'undefined' && document.contains(previouslyFocused)) {
             previouslyFocused.focus();
         }
         previouslyFocused = null;
@@ -120,7 +125,7 @@
         if (entry) {
             modalStackActions.close(entry.id);
             entry = null;
-            if (previouslyFocused && typeof document !== 'undefined' && document.contains(previouslyFocused)) {
+            if (!coarsePointer && previouslyFocused && typeof document !== 'undefined' && document.contains(previouslyFocused)) {
                 previouslyFocused.focus();
             }
             previouslyFocused = null;
@@ -132,6 +137,7 @@
 <div
     class="modal-backdrop"
     class:bare={variant === 'bare'}
+    class:dialog={!mobileFullscreen}
     style={`z-index: ${zIndex};`}
     role="presentation"
     on:click={handleBackdropClick}
@@ -141,6 +147,7 @@
     <div
         class="modal-panel"
         class:bare={variant === 'bare'}
+        class:dialog={!mobileFullscreen}
         role="dialog"
         aria-modal="true"
         aria-label={variant === 'bare' ? ariaLabel : undefined}
@@ -227,6 +234,8 @@
         padding: 0;
         overflow: hidden;
         display: flex;
+        min-width: 0;
+        min-height: 0;
     }
 
     .modal-panel {
@@ -370,6 +379,23 @@
             box-shadow: none;
             background-image: none;
             background-color: var(--color-bg-elevated);
+        }
+
+        .modal-backdrop.dialog {
+            padding: 16px;
+            background-color: var(--scrim);
+            background-image: none;
+        }
+
+        .modal-panel.dialog {
+            height: auto;
+            min-height: 0;
+            max-height: 85vh;
+            border-radius: 12px;
+            box-shadow: var(--shadow-surface);
+            background-image:
+                linear-gradient(var(--surface-glass), var(--surface-glass)),
+                linear-gradient(var(--color-bg-elevated), var(--color-bg-elevated));
         }
 
         .modal-header {

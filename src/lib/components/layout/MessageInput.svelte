@@ -1,8 +1,8 @@
 <script lang="ts">
     import { session } from '$lib/session';
     import { wsService } from '$lib/ws-service';
-    import type { Message, MessageMedia, PendingAttachment, ChatMember, UploadedMedia } from '$lib/types/models';
-    import { createEventDispatcher } from 'svelte';
+    import type { Message, MessageMedia, PendingAttachment, ChatMember, UploadedMedia, ChatPreview } from '$lib/types/models';
+    import { createEventDispatcher, onDestroy } from 'svelte';
     import { Send, Paperclip, ImagePlay, Smile, Maximize2 } from 'lucide-svelte';
     import AttachmentModal from '$lib/components/forms/modals/AttachmentModal.svelte';
     import MobileAttachmentPanel from '$lib/components/media/MobileAttachmentPanel.svelte';
@@ -19,6 +19,14 @@
     import CodeMirrorEditor from '$lib/components/editor/CodeMirrorEditor.svelte';
     import { renderMarkdownInline } from '$lib/utils/markdown';
     import { ALL_PERMISSIONS, Permission, hasPermission } from '$lib/utils/permissions';
+    import { saveDraft, deleteDraft } from '$lib/queries/drafts';
+    import {
+        draftKeyFor,
+        getDraftForChat,
+        getComposerDraft,
+        setComposerDraft,
+        clearComposerDraft,
+    } from '$lib/stores/drafts';
 
     // Props
     export let chatId: number | null = null;
@@ -27,6 +35,7 @@
         isMobile: boolean;
         onClearReply: () => void;
         onUserClick: (event: CustomEvent) => void;
+        selectedChat?: ChatPreview | null;
     };
     export let allowFullEditor: boolean = true;
     export let myMembership: ChatMember | undefined = undefined;
@@ -49,7 +58,18 @@
     let composerPending: PendingAttachment[] = [];
     let isSending = false;
     let mobileAttachOpen = false;
+    let mobileAttachTab: 'media' | 'audio' | 'files' | undefined = undefined;
     let mobileSelection: { media: GalleryMediaItem[]; files: File[] } = { media: [], files: [] };
+
+    // Drafts state
+    let attachmentModalComponent: AttachmentModal | undefined;
+    let draftKey: number | null = null;
+    let prevDraftKey: number | null = null;
+    let draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
+    let savedDraftSignature = '';
+    let draftReplyToId: number | null = null;
+    let loadingDraft = false;
+    let composerInitialValue = '';
 
     // Computed values
     $: replyToMessage = chatContext.replyToMessage;
@@ -63,6 +83,28 @@
         || hasPermission(permissionsMask, Permission.SEND_DOCUMENTS);
     $: canSendGifs = hasPermission(permissionsMask, Permission.SEND_GIFS);
     $: mobileSelectionCount = mobileSelection.media.length + mobileSelection.files.length;
+
+    $: if (replyToMessage?.id != null && chatId != null && replyToMessage.chat_id === chatId) {
+        draftReplyToId = replyToMessage.id;
+    }
+
+    $: {
+        const key = chatId ?? draftKeyFor(chatContext.selectedChat);
+        if (key !== prevDraftKey) {
+            const oldKey = prevDraftKey;
+            prevDraftKey = key;
+            draftKey = key;
+            mobileAttachOpen = false;
+            mobileAttachTab = undefined;
+            mobileSelection = { media: [], files: [] };
+            if (oldKey != null) {
+                stashComposerForKey(oldKey);
+                flushDraftSave(oldKey);
+            }
+            loadDraft(key);
+        }
+    }
+    $: scheduleDraftSave(replyToMessage);
 
     $: placeholderKey = replyToMessage
         ? (isMobile ? 'message_input.write_reply_short' : 'message_input.write_reply')
@@ -111,12 +153,164 @@
         editorComponent.setEditorMarkdown(md);
     }
 
-    export function openComposerWith(content: string, pending: PendingAttachment[]) {
-        if (!content.trim() && pending.length === 0) return;
-        pastedText = content;
+    function galleryAttachCapable(): boolean {
+        return isMobile && (isAndroidTauri() || galleryMockEnabled());
+    }
+
+    export function openComposerWith(
+        content: string,
+        pending: PendingAttachment[],
+        mobileSelectionArg?: { media: GalleryMediaItem[]; files: File[] } | null
+    ) {
+        const stored = draftKey != null ? getComposerDraft(draftKey) : undefined;
+        const seen = new Set(pending.map((p) => p.id));
+        const allPending = [...pending];
+        for (const p of stored?.pending ?? []) {
+            if (!seen.has(p.id)) {
+                seen.add(p.id);
+                allPending.push(p);
+            }
+        }
+        const text = content || stored?.content || '';
+
+        if (!text.trim() && allPending.length === 0
+            && !(mobileSelectionArg && (mobileSelectionArg.media.length > 0 || mobileSelectionArg.files.length > 0))) {
+            return;
+        }
+
+        if (galleryAttachCapable()) {
+            const files = [
+                ...allPending.map((p) => p.file),
+                ...(mobileSelectionArg?.files ?? []),
+            ];
+            const media = mobileSelectionArg?.media ?? [];
+            if (media.length > 0 || files.length > 0) {
+                mobileAttachTab = files.length > 0 && media.length === 0 ? 'files' : undefined;
+                mobileSelection = { media, files };
+                mobileAttachOpen = true;
+            }
+            if (text.trim()) {
+                currentMarkdown = text;
+                editorComponent.setEditorMarkdown(text);
+            }
+            return;
+        }
+
+        if (allPending.length === 0) {
+            if (text.trim()) {
+                currentMarkdown = text;
+                editorComponent.setEditorMarkdown(text);
+            }
+            return;
+        }
+
+        pastedText = text;
         pastedFiles = [];
-        composerPending = pending;
+        composerPending = allPending;
         attachmentModalOpen = true;
+    }
+
+    function draftSignature(): string {
+        return JSON.stringify([currentMarkdown, draftReplyToId]);
+    }
+
+    function scheduleDraftSave(_reply?: Message | null) {
+        const key = draftKey;
+        if (key == null || loadingDraft) return;
+        if (draftSaveTimer) clearTimeout(draftSaveTimer);
+        draftSaveTimer = setTimeout(() => {
+            draftSaveTimer = null;
+            if (draftKey === key) flushDraftSave(key);
+        }, 800);
+    }
+
+    function flushDraftSave(key: number) {
+        if (draftSaveTimer) {
+            clearTimeout(draftSaveTimer);
+            draftSaveTimer = null;
+        }
+        const signature = draftSignature();
+        if (signature === savedDraftSignature) return;
+        savedDraftSignature = signature;
+        const content = currentMarkdown;
+        const replyTo = draftReplyToId;
+        const existing = getDraftForChat(key);
+        if (!content.trim() && replyTo == null && !existing) return;
+        void saveDraft(key, { content, reply_to_message_id: replyTo });
+    }
+
+    function stashComposerForKey(key: number | null) {
+        if (key == null) return;
+        const fromModal = attachmentModalOpen
+            ? (attachmentModalComponent?.getComposerState() ?? { content: '', pending: [] })
+            : { content: '', pending: [] };
+        const seen = new Set(composerPending.map((p) => p.id));
+        const pending = [...composerPending];
+        for (const p of fromModal.pending) {
+            if (!seen.has(p.id)) {
+                seen.add(p.id);
+                pending.push(p);
+            }
+        }
+        const content = fromModal.content || pastedText;
+        setComposerDraft(key, { content, pending });
+        composerPending = [];
+        pastedText = '';
+        pastedFiles = [];
+        if (attachmentModalOpen) attachmentModalOpen = false;
+    }
+
+    function loadDraft(key: number | null) {
+        if (key != null && key > 0) {
+            const peerId = chatContext.selectedChat?.other_user?.id;
+            const negKey = peerId ? -peerId : null;
+            if (negKey != null && negKey !== key) {
+                const oldDraft = getDraftForChat(negKey);
+                const oldComposer = getComposerDraft(negKey);
+                if (oldDraft && !getDraftForChat(key)) {
+                    void saveDraft(key, {
+                        content: oldDraft.content,
+                        reply_to_message_id: oldDraft.reply_to_message_id,
+                    });
+                    void deleteDraft(negKey);
+                }
+                if (oldComposer) {
+                    const cur = getComposerDraft(key);
+                    setComposerDraft(key, {
+                        content: cur?.content || oldComposer.content,
+                        pending: [...(cur?.pending ?? []), ...oldComposer.pending],
+                    });
+                    clearComposerDraft(negKey);
+                }
+            }
+        }
+
+        const draft = key != null ? getDraftForChat(key) : undefined;
+        const content = draft?.content ?? '';
+        loadingDraft = true;
+        currentMarkdown = content;
+        composerInitialValue = content;
+        const ed = editorComponent as CodeMirrorEditor | undefined;
+        ed?.setEditorMarkdown(content);
+        draftReplyToId = draft?.reply_to_message_id ?? null;
+        savedDraftSignature = JSON.stringify([content, draftReplyToId]);
+        loadingDraft = false;
+
+        if (draft?.reply_to_message_id) {
+            dispatch('restoreReply', { messageId: draft.reply_to_message_id });
+        } else {
+            dispatch('clearReply');
+            chatContext.onClearReply();
+        }
+    }
+
+    function clearCurrentDraft() {
+        if (draftKey == null) return;
+        if (chatId != null) {
+            void deleteDraft(draftKey);
+            clearComposerDraft(draftKey);
+        }
+        savedDraftSignature = '';
     }
 
     export async function handleSubmit(_attachmentIds?: number[], media?: MessageMedia[]) {
@@ -139,23 +333,26 @@
             currentMarkdown = '';
             dispatch('clearReply');
             chatContext.onClearReply();
+            savedDraftSignature = '';
 
             queueMicrotask(() => editorComponent.focusEditor());
             return;
         }
-        
+
         if (content.startsWith('ws-custom:')) {
             try {
                 const jsonStr = content.substring('ws-custom:'.length).trim();
                 const customMessage = JSON.parse(jsonStr);
-                
+
                 wsService.send(customMessage);
 
                 editorComponent.clearEditor();
                 currentMarkdown = '';
                 dispatch('clearReply');
                 chatContext.onClearReply();
-                
+                draftReplyToId = null;
+                clearCurrentDraft();
+
                 queueMicrotask(() => editorComponent.focusEditor());
                 return;
             } catch (error) {
@@ -202,14 +399,17 @@
         currentMarkdown = '';
         dispatch('clearReply');
         chatContext.onClearReply();
-        
+        draftReplyToId = null;
+        clearCurrentDraft();
+
         sendTyping(false);
         queueMicrotask(() => editorComponent.focusEditor());
     }
 
     function handleEditorChange(event: CustomEvent<{ markdown: string }>) {
         currentMarkdown = event.detail.markdown;
-        if (!chatId) return;
+        scheduleDraftSave();
+        if (loadingDraft || !chatId) return;
         
         if (!isTyping) {
             sendTyping(true);
@@ -259,6 +459,8 @@
             });
             dispatch('clearReply');
             chatContext.onClearReply();
+            draftReplyToId = null;
+            clearCurrentDraft();
         } catch (err) {
             console.error('[MessageInput] Failed to send message with attachments:', err);
         } finally {
@@ -298,11 +500,14 @@
                 });
                 dispatch('clearReply');
                 chatContext.onClearReply();
+                draftReplyToId = null;
+                clearCurrentDraft();
             }
 
             editorComponent.clearEditor();
             currentMarkdown = '';
             mobileAttachOpen = false;
+            mobileAttachTab = undefined;
             mobileSelection = { media: [], files: [] };
             sendTyping(false);
         } catch (err) {
@@ -315,6 +520,7 @@
 
     function handleMobileAttachClose() {
         mobileAttachOpen = false;
+        mobileAttachTab = undefined;
         mobileSelection = { media: [], files: [] };
     }
 
@@ -322,7 +528,14 @@
         mobileSelection = event.detail;
     }
 
-    function handleModalClose() {
+    function handleModalClose(event: CustomEvent<{ content: string; pending: PendingAttachment[] }>) {
+        const detail = event.detail;
+        if (draftKey != null) {
+            setComposerDraft(draftKey, {
+                content: detail.content,
+                pending: detail.pending,
+            });
+        }
         attachmentModalOpen = false;
         pastedText = '';
         pastedFiles = [];
@@ -341,9 +554,27 @@
     }
 
     function openAttachmentModal() {
-        if (isMobile && (isAndroidTauri() || galleryMockEnabled())) {
+        const stored = draftKey != null ? getComposerDraft(draftKey) : undefined;
+        if (stored) {
+            const seen = new Set(composerPending.map((p) => p.id));
+            for (const p of stored.pending) {
+                if (!seen.has(p.id)) {
+                    seen.add(p.id);
+                    composerPending = [...composerPending, p];
+                }
+            }
+            if (!pastedText && stored.content) pastedText = stored.content;
+        }
+        if (galleryAttachCapable()) {
+            const files = composerPending.map((p) => p.file);
+            mobileAttachTab = undefined;
+            mobileSelection = { media: [], files };
             mobileAttachOpen = true;
-            mobileSelection = { media: [], files: [] };
+            composerPending = [];
+            if (stored?.content && !currentMarkdown.trim()) {
+                currentMarkdown = stored.content;
+                editorComponent.setEditorMarkdown(stored.content);
+            }
             return;
         }
         attachmentModalOpen = true;
@@ -363,6 +594,7 @@
     function handleEmojiSelect(event: CustomEvent<{ emoji: string }>) {
         currentMarkdown += event.detail.emoji;
         editorComponent.setEditorMarkdown(currentMarkdown);
+        scheduleDraftSave();
         emojiPickerOpen = false;
         queueMicrotask(() => editorComponent.focusEditor());
     }
@@ -382,6 +614,12 @@
 
         if (files.length > 0) {
             event.preventDefault();
+            if (galleryAttachCapable()) {
+                mobileAttachTab = 'files';
+                mobileSelection = { media: [], files };
+                mobileAttachOpen = true;
+                return;
+            }
             pastedText = currentMarkdown;
             pastedFiles = files;
             currentMarkdown = '';
@@ -399,8 +637,20 @@
     }
     
     function handleCancelReply() {
+        draftReplyToId = null;
         chatContext.onClearReply();
     }
+
+    onDestroy(() => {
+        if (draftSaveTimer) {
+            clearTimeout(draftSaveTimer);
+            draftSaveTimer = null;
+        }
+        if (draftKey != null) {
+            stashComposerForKey(draftKey);
+            flushDraftSave(draftKey);
+        }
+    });
 
     function handleOpenFullEditor() {
         dispatch('openFullEditor', { content: currentMarkdown });
@@ -443,6 +693,9 @@
     {#if mobileAttachOpen}
         <MobileAttachmentPanel
             allowedPermissions={permissionsMask}
+            initialMedia={mobileSelection.media}
+            initialFiles={mobileSelection.files}
+            initialTab={mobileAttachTab}
             on:close={handleMobileAttachClose}
             on:selection={handleMobileSelection}
         />
@@ -466,6 +719,7 @@
             <CodeMirrorEditor
                 hotkeyAction="send_message"
                 bind:this={editorComponent}
+                initialValue={composerInitialValue}
                 placeholder={$_(placeholderKey)}
                 mentionCandidatesProp={mentionItems}
                 on:change={handleEditorChange}
@@ -549,6 +803,7 @@
     </div>
 
     <AttachmentModal
+        bind:this={attachmentModalComponent}
         open={attachmentModalOpen}
         allowedPermissions={permissionsMask}
         {isMobile}
