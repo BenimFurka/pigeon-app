@@ -24,6 +24,8 @@
   import { profileKeys } from '$lib/queries/profile';
   import { avatarKeys } from '$lib/queries/avatar';
   import NewsModal from '$lib/components/forms/modals/NewsModal.svelte';
+  import { createUnreadTitleWatcher, totalUnreadCount } from '$lib/utils/documentTitle';
+  import type { ChatPreview } from '$lib/types/models';
 
   const initialLocale = get(config).app.defaultLanguage;
   setupI18n(initialLocale);
@@ -70,6 +72,16 @@
     let unsubConn: (() => void) | undefined;
     let cancelled = false as boolean;
 
+    const titleWatcher = createUnreadTitleWatcher(() =>
+      totalUnreadCount(queryClient.getQueryData<ChatPreview[]>(chatKeys.previews()))
+    );
+    const previewsKey = JSON.stringify(chatKeys.previews());
+    const unsubChatsCache = queryClient.getQueryCache().subscribe((event) => {
+      if (JSON.stringify(event.query.queryKey) === previewsKey) {
+        titleWatcher.update();
+      }
+    });
+
     const onOnline = () => softRefreshServerState();
 
     void (async () => {
@@ -114,6 +126,8 @@
       cancelled = true;
       unsubAuth?.();
       unsubConn?.();
+      unsubChatsCache();
+      titleWatcher.stop();
       window.removeEventListener('online', onOnline);
     };
   });

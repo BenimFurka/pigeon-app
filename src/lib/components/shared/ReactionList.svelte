@@ -72,7 +72,7 @@
     gap: 4px;
     padding: 4px 8px;
     background: var(--bubble-chip-bg, var(--overlay-muted));
-    border: 1px solid var(--bubble-chip-border, var(--overlay-border));
+    border: 1px solid transparent;
     border-radius: 12px;
     font-size: 14px;
     transition: all 0.2s ease;

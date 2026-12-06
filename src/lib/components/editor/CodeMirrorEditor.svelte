@@ -266,7 +266,7 @@
                     return Decoration.set([
                         Decoration.widget({
                             widget: new PlaceholderWidget(content),
-                            side: -1,
+                            side: 1,
                         }).range(0),
                     ]);
                 }

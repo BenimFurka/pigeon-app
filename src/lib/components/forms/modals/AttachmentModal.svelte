@@ -11,6 +11,7 @@
     import { createPendingAttachment, disposePendingAttachments } from '$lib/utils/media';
     import { extractLocalAudioTags } from '$lib/utils/audioTags';
     import { ALL_PERMISSIONS, hasPermission, permissionForFile } from '$lib/utils/permissions';
+    import { hotkeys, matchesHotkey } from '$lib/stores/hotkeys';
 
     // Props
     export let open: boolean = false;
@@ -46,6 +47,24 @@
 
     function handleGalleryFiles(event: CustomEvent<File[]>) {
         addFiles(event.detail);
+    }
+
+    const coarsePointer = typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(pointer: coarse)').matches;
+
+    $: sendKeyBinding = $hotkeys.send_message;
+
+    function handleMessageKeydown(event: KeyboardEvent) {
+        if (event.isComposing) return;
+        const bindingHasModifiers = Boolean(
+            sendKeyBinding.ctrl || sendKeyBinding.alt || sendKeyBinding.meta || sendKeyBinding.shift
+        );
+        if (coarsePointer && !bindingHasModifiers) return;
+        if (matchesHotkey(event, sendKeyBinding)) {
+            event.preventDefault();
+            handleSend();
+        }
     }
 
     // DOM refs
@@ -388,6 +407,7 @@
                         id="message-content"
                         bind:value={messageContent}
                         on:input={adjustTextareaHeight}
+                        on:keydown={handleMessageKeydown}
                         bind:this={inputElement}
                         placeholder={$_('attachments.add_message_text')}
                         class="message-textarea"
