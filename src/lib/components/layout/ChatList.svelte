@@ -6,7 +6,7 @@
     import { createEventDispatcher, onMount } from 'svelte';
     import { cubicOut } from 'svelte/easing';
     import type { TransitionConfig } from 'svelte/transition';
-    import { chatNavigationTarget, clearChatOpenRequest } from '$lib/stores/chatNavigation';
+    import { chatNavigationTarget, clearChatOpenRequest, rememberSelectedChat } from '$lib/stores/chatNavigation';
     import { requestMessageJump } from '$lib/stores/messageJump';
     import { _ } from 'svelte-i18n';
     import { queryClient } from '$lib/query';
@@ -158,6 +158,7 @@
 
     // Event handlers
     function handleSelect(event: CustomEvent<{ chat: ChatPreview }>) {
+        rememberSelectedChat(event.detail.chat);
         dispatch('select', event.detail);
     }
 
@@ -167,6 +168,7 @@
             requestMessageJump(Number(chat.id), messageId);
             return;
         }
+        rememberSelectedChat(chat);
         dispatch('select', { chat });
         if (messageId != null) {
             requestMessageJump(Number(chat.id), messageId);
@@ -195,6 +197,7 @@
             (c) => c.chat_type === ChatType.DM && c.other_user?.id === user.id
         );
         if (existing) {
+            rememberSelectedChat(existing);
             dispatch('select', { chat: existing });
         } else {
             dispatch('startDm', { user });
@@ -206,6 +209,7 @@
         const match = chatList.find((chat) => Number(chat.id) === chatId);
         if (match) {
             selectedChatId = Number(match.id);
+            rememberSelectedChat(match);
             dispatch('select', { chat: match });
             pendingChatId = null;
             clearChatOpenRequest();

@@ -22,7 +22,7 @@
 >
     <p class="unsaved-text">{$t('settings.servers.unsavedHint')}</p>
     <svelte:fragment slot="footer">
-        <ModalActions>
+        <ModalActions wrap>
             <button type="button" class="btn primary" on:click={() => dispatch('save')}>
                 {$t('settings.servers.save')}
             </button>

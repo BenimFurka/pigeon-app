@@ -1,7 +1,11 @@
 {
   "_meta": {
-    "language": "ru",
-    "name": "Русский"
+    "formatVersion": 1,
+    "code": "ru",
+    "name": "Русский",
+    "englishName": "Russian",
+    "direction": "ltr",
+    "hourCycle": "auto"
   },
   "bottom_nav": {
     "label": "Основная навигация",
@@ -13,6 +17,7 @@
     "nav": {
       "profile": "Профиль",
       "appearance": "Внешний вид",
+      "languages": "Язык",
       "hotkeys": "Горячие клавиши",
       "notifications": "Уведомления",
       "media": "Медиа",
@@ -150,6 +155,26 @@
       "chroma": "Насыщенность",
       "hue": "Оттенок"
     },
+    "languages": {
+      "sectionTitle": "Язык",
+      "listLabel": "Доступные языки",
+      "timeFormatTitle": "Формат времени",
+      "timeFormatHint": "Как отображается время в приложении",
+      "timeFormat": {
+        "auto": "Авто",
+        "h12": "12 часов",
+        "h24": "24 часа"
+      },
+      "add": "Добавить язык…",
+      "export": "Экспортировать {name}",
+      "remove": "Удалить {name}",
+      "coverage": "переведено {percent}%",
+      "imported": "Язык «{name}» добавлен",
+      "updated": "Язык «{name}» обновлён",
+      "importedWithNotes": "Заметки: {note}",
+      "exported": "Языковой пак экспортирован",
+      "removed": "Язык «{name}» удалён"
+    },
     "hotkeys": {
       "sectionTitle": "Горячие клавиши",
       "sectionHint": "Нажмите на сочетание, затем введите новое. Esc отменяет.",
@@ -240,7 +265,6 @@
       "wsDelay": "Задержка переподключения (мс)",
       "wsPreview": "WS",
       "app": "Приложение",
-      "defaultLanguage": "Язык по умолчанию",
       "version": "Версия",
       "reset": "Сбросить",
       "configUnavailable": "Конфигурация недоступна.",
@@ -256,6 +280,7 @@
       "export": "Скопировать JSON сервера",
       "exported": "JSON сервера скопирован в буфер обмена",
       "add": "Добавить сервер",
+      "addHint": "Подключиться к другому серверу Pigeon",
       "addTitle": "Добавление сервера",
       "unsavedTitle": "Несохранённые изменения",
       "unsavedHint": "Сохранить изменения перед выходом?",
@@ -423,6 +448,7 @@
     "horizontal_rule": "Горизонтальная линия",
     "inline_math": "Встроенная математика",
     "placeholder": "Напишите сообщение... (Ctrl+Enter для отправки)",
+    "placeholder_short": "Напишите сообщение...",
     "edit_title": "Редактировать сообщение",
     "save": "Сохранить",
     "send": "Отправить",
@@ -507,10 +533,6 @@
     "resize_panel": "Изменить размер панели"
   },
   "common": {
-    "language": {
-      "en": "English",
-      "ru": "Russian"
-    },
     "mediaTypes": {
       "image": "Изображение",
       "video": "Видео",
@@ -877,6 +899,18 @@
       "tokens_rejected": "{count, plural, one {# поле в «tokens»} few {# поля в «tokens»} many {# полей в «tokens»} other {# полей в «tokens»}} отброшено как неизвестные или некорректные",
       "overrides_reset": "Ранее заданные цвета палитры сброшены",
       "no_tokens": "Токены палитры не заданы - используются значения темы"
+    },
+    "language": {
+      "invalid_json": "Файл не является корректным JSON",
+      "too_large": "Файл слишком большой для языкового пака (максимум {max} КБ)",
+      "not_object": "Языковой пак должен быть JSON-объектом",
+      "no_name": "У языкового пака нет названия: укажите \"_meta.name\" в файле",
+      "no_messages": "В файле нет сообщений перевода",
+      "meta_not_object": "Поле \"_meta\" должно быть объектом - проигнорировано",
+      "newer_version": "Файл создан более новой версией приложения ({version}); неизвестные поля будут проигнорированы",
+      "dropped_values": "{count, plural, one {# значение было} few {# значения были} many {# значений было} other {# значения были}} отброшено: сообщения должны быть строками",
+      "library_full": "Библиотека языков заполнена (максимум {max})",
+      "placeholder_mismatch": "{count, plural, one {# сообщение имеет} few {# сообщения имеют} many {# сообщений имеют} other {# сообщения имеют}} другие плейсхолдеры, чем эталонный язык"
     },
     "network": {
       "unavailable": "Нет подключения к сети"

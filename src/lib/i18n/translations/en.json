@@ -1,7 +1,11 @@
 {
   "_meta": {
-    "language": "en",
-    "name": "English"
+    "formatVersion": 1,
+    "code": "en",
+    "name": "English",
+    "englishName": "English",
+    "direction": "ltr",
+    "hourCycle": "auto"
   },
   "bottom_nav": {
     "label": "Main navigation",
@@ -13,6 +17,7 @@
     "nav": {
       "profile": "Profile",
       "appearance": "Appearance",
+      "languages": "Language",
       "hotkeys": "Hotkeys",
       "notifications": "Notifications",
       "media": "Media",
@@ -150,6 +155,26 @@
       "chroma": "Chroma",
       "hue": "Hue"
     },
+    "languages": {
+      "sectionTitle": "Language",
+      "listLabel": "Available languages",
+      "timeFormatTitle": "Time format",
+      "timeFormatHint": "How times are shown across the app",
+      "timeFormat": {
+        "auto": "Auto",
+        "h12": "12-hour",
+        "h24": "24-hour"
+      },
+      "add": "Add language…",
+      "export": "Export {name}",
+      "remove": "Remove {name}",
+      "coverage": "{percent}% translated",
+      "imported": "Language “{name}” added",
+      "updated": "Language “{name}” updated",
+      "importedWithNotes": "Notes: {note}",
+      "exported": "Language pack exported",
+      "removed": "Language “{name}” removed"
+    },
     "hotkeys": {
       "sectionTitle": "Hotkeys",
       "sectionHint": "Click a shortcut, then press the new key combination. Esc cancels.",
@@ -240,7 +265,6 @@
       "wsDelay": "Reconnect delay (ms)",
       "wsPreview": "WS",
       "app": "Application",
-      "defaultLanguage": "Default language",
       "version": "Version",
       "reset": "Reset",
       "configUnavailable": "Configuration not available.",
@@ -256,6 +280,7 @@
       "export": "Copy server JSON",
       "exported": "Server JSON copied to clipboard",
       "add": "Add server",
+      "addHint": "Connect to another Pigeon server",
       "addTitle": "Add server",
       "unsavedTitle": "Unsaved changes",
       "unsavedHint": "Save changes before leaving?",
@@ -423,6 +448,7 @@
     "horizontal_rule": "Horizontal rule",
     "inline_math": "Inline math",
     "placeholder": "Write your message... (Ctrl+Enter to send)",
+    "placeholder_short": "Write your message...",
     "edit_title": "Edit message",
     "save": "Save",
     "send": "Send",
@@ -538,10 +564,6 @@
     "resize_panel": "Resize panel"
   },
   "common": {
-    "language": {
-      "en": "English",
-      "ru": "Russian"
-    },
     "mediaTypes": {
       "image": "Image",
       "video": "Video",
@@ -877,6 +899,18 @@
       "tokens_rejected": "{count, plural, one {# field in \"tokens\" was} other {# fields in \"tokens\" were}} discarded as unknown or invalid",
       "overrides_reset": "Previously pinned palette colors were reset",
       "no_tokens": "No palette tokens set - theme values are used"
+    },
+    "language": {
+      "invalid_json": "File is not valid JSON",
+      "too_large": "File is too large for a language pack (max {max} KB)",
+      "not_object": "Language pack must be a JSON object",
+      "no_name": "Language pack has no name: set \"_meta.name\" in the file",
+      "no_messages": "The file contains no translation messages",
+      "meta_not_object": "Field \"_meta\" must be an object - ignored",
+      "newer_version": "File was written by a newer app version ({version}); unknown fields will be ignored",
+      "dropped_values": "{count, plural, one {# value was} other {# values were}} discarded: messages must be strings",
+      "library_full": "Language library is full (max {max})",
+      "placeholder_mismatch": "{count, plural, one {# message has} other {# messages have}} different placeholders than the reference language"
     },
     "network": {
       "unavailable": "Network unavailable"

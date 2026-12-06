@@ -75,6 +75,7 @@
 }
 
 .settings-row .switch,
+.settings-row .settings-switch,
 .settings-row .hotkey-capture,
 .settings-row .btn {
     flex-shrink: 0;
@@ -122,6 +123,20 @@
 .settings-readonly-label {
     font-size: 0.85rem;
     color: var(--color-text-muted);
+}
+
+.settings-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-weight: normal;
+    color: var(--color-text);
+
+    input[type="checkbox"] {
+        margin: 0;
+        flex-shrink: 0;
+    }
 }
 
 .settings-input,
@@ -354,6 +369,11 @@
 
 @media (max-width: 640px) {
     .settings-row {
+        gap: 10px;
+        padding: 10px 12px;
+    }
+
+    .settings-row.accent-row {
         flex-direction: column;
         align-items: stretch;
     }

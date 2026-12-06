@@ -1,6 +1,6 @@
 <script lang="ts">
     import { createEventDispatcher, tick, onMount } from 'svelte';
-    import type { PendingAttachment } from '$lib/types/models';
+    import type { PendingAttachment, AudioMedia } from '$lib/types/models';
     import { X, Upload, Image, Video, Music, FileText, Plus, Maximize2, Images, FolderOpen } from 'lucide-svelte';
     import Button from '$lib/components/shared/Button.svelte';
     import Modal from '$lib/components/overlays/Modal.svelte';
@@ -9,6 +9,7 @@
     import { gallerySupported } from '$lib/utils/gallery';
     import { _, format } from 'svelte-i18n';
     import { createPendingAttachment, disposePendingAttachments } from '$lib/utils/media';
+    import { extractLocalAudioTags } from '$lib/utils/audioTags';
     import { ALL_PERMISSIONS, hasPermission, permissionForFile } from '$lib/utils/permissions';
 
     // Props
@@ -157,8 +158,29 @@
         });
 
         if (validFiles.length > 0) {
-            pending = [...pending, ...validFiles.map((file) => createPendingAttachment(file))];
+            const created = validFiles.map((file) => createPendingAttachment(file));
+            pending = [...pending, ...created];
+            hydrateAudioPreviews(created);
             if (!rejected) error = null;
+        }
+    }
+
+    function hydrateAudioPreviews(items: PendingAttachment[]) {
+        for (const item of items) {
+            if (item.localMedia.type !== 'Audio') continue;
+            void extractLocalAudioTags(item.file).then((tags) => {
+                if (!tags.title && !tags.artist && !tags.cover) return;
+                if (!pending.includes(item)) return;
+                const localMedia = item.localMedia as AudioMedia;
+                if (tags.title) localMedia.title = tags.title;
+                if (tags.artist) localMedia.artist = tags.artist;
+                if (tags.cover) {
+                    const coverUrl = URL.createObjectURL(tags.cover);
+                    item.previewUrl = coverUrl;
+                    localMedia.thumbnail_url = coverUrl;
+                }
+                pending = [...pending];
+            });
         }
     }
 
@@ -326,9 +348,13 @@
                                 {/if}
                             </div>
                             <div class="attachment-info">
-                                <div class="attachment-name">{attachment.file.name}</div>
+                                <div class="attachment-name" title={attachment.file.name}>{attachment.file.name}</div>
                                 <div class="attachment-meta">
-                                    {$_('attachments.will_upload_on_send')}
+                                    {#if attachment.localMedia.type === 'Audio' && attachment.localMedia.artist}
+                                        {attachment.localMedia.artist}
+                                    {:else}
+                                        {$_('attachments.will_upload_on_send')}
+                                    {/if}
                                 </div>
                             </div>
                             <button

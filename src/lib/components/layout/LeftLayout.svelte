@@ -20,6 +20,7 @@
     } from '$lib/stores/searchQuery';
     import { resolveSearchView } from '$lib/utils/searchState';
     import { requestMessageJump, messageJumpTarget } from '$lib/stores/messageJump';
+    import { rememberSelectedChat } from '$lib/stores/chatNavigation';
     import { connectionStatus, connectionLabelKey } from '$lib/stores/connection';
     import SearchJumpBar from '$lib/components/layout/SearchJumpBar.svelte';
     import {
@@ -141,6 +142,7 @@
                 last_user: null,
                 other_user: user,
             };
+            rememberSelectedChat(ephemeralChat);
             dispatch('select', { chat: ephemeralChat });
             resetSearchInput();
         }

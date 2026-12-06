@@ -1,6 +1,24 @@
+import { get } from 'svelte/store';
 import { locale } from 'svelte-i18n';
+import config from '$lib/config';
+import { getLocaleMeta } from '$lib/i18n';
+import { baseLocale, hourCycleOptions, resolveHourCycle } from '$lib/i18n/intl';
 
 type MessageFormatter = (id: string, values?: Record<string, any>) => string;
+
+function currentLocale(): string {
+    let value: string | null | undefined;
+    const unsubscribe = locale.subscribe((v) => (value = v));
+    unsubscribe();
+    return baseLocale(value);
+}
+
+function timeOptions(extra: Intl.DateTimeFormatOptions): Intl.DateTimeFormatOptions {
+    const code = currentLocale();
+    const preference = get(config).app.timeFormat ?? 'auto';
+    const packDefault = getLocaleMeta(code)?.hourCycle ?? 'auto';
+    return { ...extra, ...hourCycleOptions(resolveHourCycle(preference, packDefault)) };
+}
 
 export function formatLastSeen(
     lastSeenAt: string | null | undefined, 
@@ -14,16 +32,11 @@ export function formatLastSeen(
     }
 
     const now = new Date();
-    let currentLocale = 'en'; // fallback
-    const unsubscribe = locale.subscribe((value: string | null | undefined) => {
-        currentLocale = value || 'en';
-    });
-    unsubscribe();
-    const timeFormatter = new Intl.DateTimeFormat(currentLocale, {
+    const current = currentLocale();
+    const timeFormatter = new Intl.DateTimeFormat(current, timeOptions({
         hour: 'numeric',
-        minute: '2-digit',
-        hour12: currentLocale === 'en'
-    });
+        minute: '2-digit'
+    }));
     const timePart = timeFormatter.format(date);
 
     const sameDay = date.toDateString() === now.toDateString();
@@ -33,7 +46,7 @@ export function formatLastSeen(
             : `was today at ${timePart}`;
     }
 
-    const dateFormatter = new Intl.DateTimeFormat(currentLocale, date.getFullYear() === now.getFullYear()
+    const dateFormatter = new Intl.DateTimeFormat(current, date.getFullYear() === now.getFullYear()
         ? { day: 'numeric', month: 'short' }
         : { day: 'numeric', month: 'short', year: 'numeric' }
     );
@@ -96,13 +109,8 @@ export function formatDateHeader(timestamp: string, format?: MessageFormatter): 
         return format ? format('datetime.yesterday') : 'Yesterday';
     }
     
-    let currentLocale = 'en'; // fallback
-    const unsubscribe = locale.subscribe((value: string | null | undefined) => {
-        currentLocale = value || 'en';
-    });
-    unsubscribe();
-    
-    const formatter = new Intl.DateTimeFormat(currentLocale, {
+    const formatterLocale = currentLocale();
+    const formatter = new Intl.DateTimeFormat(formatterLocale, {
         day: 'numeric',
         month: 'long',
         year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
@@ -113,46 +121,34 @@ export function formatDateHeader(timestamp: string, format?: MessageFormatter): 
 
 export function formatMessageTime(timestamp: string, _format?: MessageFormatter): string {
     const date = new Date(timestamp);
-    
-    let currentLocale = 'en'; // fallback
-    const unsubscribe = locale.subscribe((value: string | null | undefined) => {
-        currentLocale = value || 'en';
-    });
-    unsubscribe();
-    
-    const timeFormatter = new Intl.DateTimeFormat(currentLocale, {
+    const current = currentLocale();
+
+    const timeFormatter = new Intl.DateTimeFormat(current, timeOptions({
         hour: 'numeric',
-        minute: '2-digit',
-        hour12: currentLocale === 'en'
-    });
-    
+        minute: '2-digit'
+    }));
+
     return timeFormatter.format(date);
 }
 
 export function formatChatListTime(timestamp: string, _format?: MessageFormatter): string {
     const date = new Date(timestamp);
     const now = new Date();
-    
-    let currentLocale = 'en'; // fallback
-    const unsubscribe = locale.subscribe((value: string | null | undefined) => {
-        currentLocale = value || 'en';
-    });
-    unsubscribe();
-    
+    const current = currentLocale();
+
     const isToday = 
         date.getDate() === now.getDate() &&
         date.getMonth() === now.getMonth() &&
         date.getFullYear() === now.getFullYear();
-    
+
     if (isToday) {
-        const timeFormatter = new Intl.DateTimeFormat(currentLocale, {
+        const timeFormatter = new Intl.DateTimeFormat(current, timeOptions({
             hour: 'numeric',
-            minute: '2-digit',
-            hour12: currentLocale === 'en'
-        });
+            minute: '2-digit'
+        }));
         return timeFormatter.format(date);
     } else {
-        const dateFormatter = new Intl.DateTimeFormat(currentLocale, {
+        const dateFormatter = new Intl.DateTimeFormat(current, {
             day: 'numeric',
             month: 'short',
             year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined

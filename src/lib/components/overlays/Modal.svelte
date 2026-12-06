@@ -393,9 +393,20 @@
             max-height: 85vh;
             border-radius: 12px;
             box-shadow: var(--shadow-surface);
-            background-image:
-                linear-gradient(var(--surface-glass), var(--surface-glass)),
-                linear-gradient(var(--color-bg-elevated), var(--color-bg-elevated));
+            background-image: none;
+            background-color: var(--color-bg-elevated);
+        }
+
+        .modal-panel.dialog .modal-header {
+            background-color: transparent;
+        }
+
+        .modal-panel.dialog .modal-body {
+            padding: 16px;
+        }
+
+        .modal-panel.dialog .modal-footer {
+            padding: 10px 16px 16px;
         }
 
         .modal-header {

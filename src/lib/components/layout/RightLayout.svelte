@@ -166,6 +166,8 @@
 
     function handleTouchStart(e: TouchEvent) {
         if (!isMobile || !isVisible) return;
+        if ($isModalOpen) return;
+        if ((e.target as Element)?.closest?.('.modal-backdrop, [role="dialog"], [role="alertdialog"]')) return;
         touchStartX = e.touches[0].clientX;
         touchStartY = e.touches[0].clientY;
         isSwiping = false;
@@ -175,6 +177,11 @@
 
     function handleTouchMove(e: TouchEvent) {
         if (!isMobile || !isVisible || !edgeSwipeArmed) return;
+        if ($isModalOpen) {
+            if (swipeMoveDispatched) dispatch('swipeEnd');
+            resetSwipeGesture();
+            return;
+        }
         const touch = e.touches[0];
         touchCurrentX = touch.clientX;
         const deltaX = touchCurrentX - touchStartX;
@@ -190,6 +197,11 @@
     }
 
     function handleTouchEnd() {
+        if ($isModalOpen) {
+            if (swipeMoveDispatched) dispatch('swipeEnd');
+            resetSwipeGesture();
+            return;
+        }
         const deltaX = touchCurrentX - touchStartX;
 
         if (isSwiping) {
@@ -212,6 +224,11 @@
         touchStartX = 0;
         touchStartY = 0;
         touchCurrentX = 0;
+    }
+
+    $: if ($isModalOpen && (isSwiping || swipeMoveDispatched)) {
+        if (swipeMoveDispatched) dispatch('swipeEnd');
+        resetSwipeGesture();
     }
 
     type RightPanel = 'chatInfo' | 'editChat' | 'manageMembers' | 'inviteLink' | 'avatarProfile';

@@ -33,6 +33,8 @@
     $: displayUrl = blobUrl || mediaUrl;
     $: thumbnailPath = getMediaThumbnailUrl(media);
     $: thumbnailUrl = thumbnailBlobUrl || (thumbnailPath ? toAbsoluteMediaUrl(thumbnailPath) : null);
+    let coverErrorUrl: string | null = null;
+    $: showThumbnail = Boolean(thumbnailUrl && coverErrorUrl !== thumbnailUrl);
     $: isMediaFile = isVisualMedia(media.type);
     $: containerWidth = (isInAlbum && width === null) ? '100%' : (typeof width === 'number' ? `${width}px` : (width || 'auto'));
     $: containerHeight = (isInAlbum && height === null)
@@ -62,7 +64,7 @@
             case 'Photo': return $_('media.photo');
             case 'Video': return $_('media.video');
             case 'Document': return (media).file_name || $_('media.document');
-            case 'Audio': return (media).file_name || $_('media.audio');
+            case 'Audio': return (media).title || (media).file_name || $_('media.audio');
             case 'Voice': return $_('media.voice');
             case 'Poll': return (media).question;
             case 'Geo': return (media).title || $_('media.location');
@@ -88,8 +90,11 @@
                 return formatFileSize((media).file_size);
             case 'Audio': {
                 const audio = media;
-                const audioDuration = audio.duration ? formatDuration(audio.duration) : '';
-                return `${audioDuration} • ${formatFileSize(audio.file_size)}`;
+                const parts: string[] = [];
+                if (audio.artist) parts.push(audio.artist);
+                if (audio.duration) parts.push(formatDuration(audio.duration));
+                parts.push(formatFileSize(audio.file_size));
+                return parts.join(' • ');
             }
             case 'Voice': {
                 const voice = media;
@@ -347,7 +352,7 @@
         on:keydown={(e) => (e.key === 'Enter' || e.key === ' ') && (isCurrentAudio ? audioPlayer.toggle() : audioPlayer.playMedia(media))}
       >
         <button
-          class="play-button {isAudioPlaying ? 'playing' : ''}"
+          class="play-button {isAudioPlaying ? 'playing' : ''} {showThumbnail ? 'with-cover' : ''}"
           aria-label={isAudioPlaying ? $_('common.pause') : $_('common.play')}
           on:click|stopPropagation={(e) => {
             e.stopPropagation();
@@ -358,14 +363,29 @@
             }
           }}
         >
-          {#if isAudioPlaying}
+          {#if showThumbnail}
+            <img
+              class="audio-cover"
+              src={thumbnailUrl}
+              alt=""
+              loading="lazy"
+              on:error={() => (coverErrorUrl = thumbnailUrl)}
+            />
+            <span class="audio-cover-badge">
+              {#if isAudioPlaying}
+                <Pause size={14} />
+              {:else}
+                <Play size={14} />
+              {/if}
+            </span>
+          {:else if isAudioPlaying}
             <Pause size={20} />
           {:else}
             <Play size={20} />
           {/if}
         </button>
         <div class="file-info">
-          <div class="file-name">{title}</div>
+          <div class="file-name" title={title}>{title}</div>
           <div class="file-meta">{subtitle}</div>
         </div>
       </div>
@@ -441,7 +461,7 @@
                 />
             {:else}
                 <img
-                    src={sticker.file_url}
+                    src={mediaUrl}
                     alt={title}
                     class="thumbnail"
                     loading="lazy"
@@ -860,6 +880,37 @@
 
     .play-button.playing {
         filter: var(--hover-filter);
+    }
+
+    .play-button.with-cover {
+        position: relative;
+        overflow: hidden;
+        padding: 0;
+        background: var(--bubble-chip-bg, var(--color-bg-elevated));
+    }
+
+    .audio-cover {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .audio-cover-badge {
+        position: absolute;
+        right: 2px;
+        bottom: 2px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--scrim-strong);
+        color: var(--on-media-text);
+        pointer-events: none;
     }
 
     .audio-player {

@@ -96,6 +96,19 @@
         </button>
         <h3 class="settings-section-title">{get(t)('settings.developer.bots.title')}</h3>
 
+        <div class="settings-rows">
+            <div class="settings-row dev-create-row">
+                <div class="dev-create-text">
+                    <span class="settings-row-title">{get(t)('settings.developer.bots.rowTitle')}</span>
+                    <span class="settings-row-hint">{get(t)('settings.developer.bots.rowHint')}</span>
+                </div>
+                <button type="button" class="btn primary small" on:click={openCreate}>
+                    <Plus size={14} />
+                    <span>{get(t)('settings.developer.bots.create')}</span>
+                </button>
+            </div>
+        </div>
+
         {#if botsLoading && !botsLoaded}
             <div class="settings-hint">{get(t)('settings.developer.bots.loading')}</div>
         {:else if botsError}
@@ -107,10 +120,6 @@
                 <BotIcon size={40} />
                 <div class="settings-row-title">{get(t)('settings.developer.bots.emptyTitle')}</div>
                 <div class="settings-row-hint">{get(t)('settings.developer.bots.emptyHint')}</div>
-                <button type="button" class="btn primary" on:click={openCreate}>
-                    <Plus size={16} />
-                    <span>{get(t)('settings.developer.bots.create')}</span>
-                </button>
             </div>
         {:else}
             <div class="settings-rows">
@@ -125,10 +134,6 @@
                     </button>
                 {/each}
             </div>
-            <button type="button" class="btn primary" on:click={openCreate}>
-                <Plus size={16} />
-                <span>{get(t)('settings.developer.bots.create')}</span>
-            </button>
         {/if}
     {:else}
         <h3 class="settings-section-title">{get(t)('settings.developer.sectionTitle')}</h3>
@@ -240,5 +245,22 @@
         text-align: center;
         gap: 8px;
         color: var(--color-text-muted);
+    }
+
+    .dev-create-row {
+        gap: 10px;
+    }
+
+    .dev-create-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .dev-create-row .btn {
+        margin: 0;
+        flex-shrink: 0;
     }
 </style>

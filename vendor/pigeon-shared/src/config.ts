@@ -1,4 +1,5 @@
 import { writable, get, type Writable } from 'svelte/store';
+import type { HourCyclePreference } from './i18n/schema';
 
 export interface ServerDefaults {
     secure: boolean;
@@ -24,6 +25,7 @@ export interface ClientConfigShape {
     };
     app: {
         defaultLanguage: string;
+        timeFormat: HourCyclePreference;
         version: string;
         notifications: {
             enabled: boolean;
@@ -60,6 +62,7 @@ export function createClientConfig(serverDefaults: ServerDefaults, meta: ClientC
 
         app: {
             defaultLanguage: meta.defaultLanguage ?? 'en',
+            timeFormat: 'auto',
             version: meta.version ?? '0.0.0',
             notifications: {
                 enabled: true,

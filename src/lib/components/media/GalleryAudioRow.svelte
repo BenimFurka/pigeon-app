@@ -1,12 +1,19 @@
 <script lang="ts">
-    import { createEventDispatcher } from 'svelte';
+    import { createEventDispatcher, onMount } from 'svelte';
     import { Music } from 'lucide-svelte';
     import type { GalleryMediaItem } from '$lib/utils/gallery';
+    import { galleryThumbnailUri } from '$lib/utils/gallery';
 
     export let item: GalleryMediaItem;
     export let selected: boolean = false;
 
     const dispatch = createEventDispatcher<{ toggle: GalleryMediaItem }>();
+
+    // icon stays for tracks without a cover.
+    let coverUrl: string | null = null;
+    onMount(async () => {
+        coverUrl = await galleryThumbnailUri(item.uri, 128);
+    });
 
     function formatDuration(ms?: number): string {
         if (!ms || ms <= 0) return '';
@@ -24,7 +31,11 @@
     on:click={() => dispatch('toggle', item)}
 >
     <span class="audio-icon" aria-hidden="true">
-        <Music size={18} />
+        {#if coverUrl}
+            <img src={coverUrl} alt="" loading="lazy" on:error={() => (coverUrl = null)} />
+        {:else}
+            <Music size={18} />
+        {/if}
     </span>
     <span class="audio-meta">
         <span class="audio-title">{item.artist || item.name}</span>
@@ -74,6 +85,14 @@
         background: var(--overlay-subtle);
         color: var(--color-accent);
         flex-shrink: 0;
+        overflow: hidden;
+    }
+
+    .audio-icon img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
     }
 
     .audio-meta {

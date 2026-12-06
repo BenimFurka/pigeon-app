@@ -19,7 +19,7 @@
 
     let popupEl: HTMLDivElement | undefined;
     let entry: ModalEntry | null = null;
-    let popupStyle = 'display: none;';
+    let popupStyle = 'visibility: hidden;';
 
     $: zIndex = (() => {
         if (entry === null) return LAYER_BASE.popover;
@@ -66,12 +66,14 @@
         if (y + height > vh - EDGE) y = Math.max(EDGE, vh - height - EDGE);
         if (y < EDGE) y = EDGE;
 
-        popupStyle = `left: ${x}px; top: ${y}px; z-index: ${zIndex};`;
+        popupStyle = `left: ${x}px; top: ${y}px; z-index: ${zIndex}; visibility: visible;`;
     }
 
     $: if (show && state) {
         void zIndex;
         void tick().then(computePosition);
+    } else if (!show) {
+        popupStyle = 'visibility: hidden;';
     }
 
     onDestroy(() => {

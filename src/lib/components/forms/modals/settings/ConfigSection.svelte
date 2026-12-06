@@ -2,7 +2,6 @@
     import { createEventDispatcher } from 'svelte';
     import { Globe, Wifi, Settings as SettingsIcon, Server, Plus, ChevronRight } from 'lucide-svelte';
     import { t } from 'svelte-i18n';
-    import { SUPPORTED_LOCALES } from '$lib/i18n';
     import {
         configDraft,
         updateConfigDraft,
@@ -89,6 +88,17 @@
                 </div>
 
                 <div class="settings-rows server-list">
+                    <div class="settings-row server-add-row">
+                        <div class="server-add-text">
+                            <span class="settings-row-title">{$t('settings.servers.title')}</span>
+                            <span class="settings-row-hint">{$t('settings.servers.addHint')}</span>
+                        </div>
+                        <button type="button" class="btn primary small" on:click={openAdd}>
+                            <Plus size={14} />
+                            <span>{$t('settings.servers.add')}</span>
+                        </button>
+                    </div>
+
                     {#each $servers.profiles as profile (profile.id)}
                         <div class="settings-row server-item">
                             <button
@@ -118,11 +128,6 @@
                             </button>
                         </div>
                     {/each}
-
-                    <button type="button" class="settings-row server-add" on:click={openAdd}>
-                        <Plus size={16} />
-                        <span>{$t('settings.servers.add')}</span>
-                    </button>
                 </div>
             </div>
 
@@ -182,18 +187,6 @@
                     <SettingsIcon size={18} />
                     <span>{$t('settings.config.app')}</span>
                 </div>
-
-                <label class="settings-field-label" for="connection-language">{$t('settings.config.defaultLanguage')}</label>
-                <select
-                    id="connection-language"
-                    class="settings-select"
-                    value={localConfig.app.defaultLanguage}
-                    on:change={(e) => updateConfigDraft('app.defaultLanguage', e.currentTarget.value)}
-                >
-                    {#each SUPPORTED_LOCALES as option}
-                        <option value={option}>{$t(`common.language.${option}`)}</option>
-                    {/each}
-                </select>
 
                 <label class="settings-field-label" for="connection-version">{$t('settings.config.version')}</label>
                 <input
@@ -271,19 +264,20 @@
         color: var(--color-text-muted);
     }
 
-    .server-add {
-        justify-content: flex-start;
-        gap: 8px;
-        width: 100%;
-        background: none;
-        border: none;
-        font: inherit;
-        color: inherit;
-        text-align: left;
-        cursor: pointer;
+    .server-add-row {
+        gap: 10px;
     }
 
-    .server-add:hover {
-        background: var(--overlay-hover);
+    .server-add-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .server-add-row .btn {
+        margin: 0;
+        flex-shrink: 0;
     }
 </style>

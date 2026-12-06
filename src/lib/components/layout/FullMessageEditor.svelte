@@ -65,7 +65,9 @@
     $: mobilePermissions = chatContext?.myMembership?.permissions ?? ALL_PERMISSIONS;
     $: sendKeyBinding = $hotkeys.send_message_full_editor;
     $: sendKeyHint = formatSendKeyHint(sendKeyBinding);
-    $: placeholderText = $_('full_editor.placeholder').replace('Ctrl+Enter', sendKeyHint);
+    $: placeholderText = chatContext?.isMobile
+        ? $_('full_editor.placeholder_short')
+        : $_('full_editor.placeholder').replace('Ctrl+Enter', sendKeyHint);
 
     $: mentionItems = (() => {
         const members = chatContext?.chat?.members ?? [];

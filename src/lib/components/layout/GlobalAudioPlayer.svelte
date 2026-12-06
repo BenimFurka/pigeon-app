@@ -1,9 +1,10 @@
 <script lang="ts">
   import { audioPlayer } from '$lib/stores/audioPlayer';
   import { onDestroy } from 'svelte';
-  import { Play, Pause, Volume2, VolumeX, X } from 'lucide-svelte';
+  import { Play, Pause, Volume2, VolumeX, X, Music } from 'lucide-svelte';
   import { _ } from 'svelte-i18n';
   import type { AudioMedia, VoiceMedia } from '$lib/types/models';
+  import { toAbsoluteMediaUrl } from '$lib/media-cache';
 
   let progress = 0;
   let volumeSliderVisible = false;
@@ -46,9 +47,21 @@
 
   function getMediaTitle(media: AudioMedia | VoiceMedia | null): string {
     if (!media) return '';
-    const name = 'file_name' in media ? media.file_name : '';
-    return name || (media.type === 'Voice' ? 'Голосовое сообщение' : 'Аудио');
+    if (media.type === 'Audio') return media.title || media.file_name || $_('media.audio');
+    return $_('media.voice');
   }
+
+  function getMediaArtist(media: AudioMedia | VoiceMedia | null): string {
+    return media?.type === 'Audio' ? media.artist || '' : '';
+  }
+
+  function getMediaCover(media: AudioMedia | VoiceMedia | null): string | null {
+    return media?.type === 'Audio' && media.thumbnail_url ? toAbsoluteMediaUrl(media.thumbnail_url) : null;
+  }
+
+  let coverFailedFor: string | null = null;
+  $: coverUrl = getMediaCover($audioPlayer.media);
+  $: showCover = Boolean(coverUrl && coverFailedFor !== coverUrl);
 </script>
 
 {#if $audioPlayer.media}
@@ -58,7 +71,7 @@
       <button
         on:click={state.isPlaying ? audioPlayer.pause : audioPlayer.play}
         class="control-btn play-pause"
-        title={state.isPlaying ? "Пауза" : "Воспроизвести"}
+        title={state.isPlaying ? $_('common.pause') : $_('common.play')}
       >
         {#if state.isPlaying}
           <Pause size={16} />
@@ -67,10 +80,24 @@
         {/if}
       </button>
 
+      {#if showCover}
+        <img
+          class="track-cover"
+          src={coverUrl}
+          alt=""
+          on:error={() => (coverFailedFor = coverUrl)}
+        />
+      {:else if state.media?.type === 'Audio'}
+        <span class="track-cover placeholder" aria-hidden="true"><Music size={18} /></span>
+      {/if}
+
       <div class="track-info">
         <div class="track-name" title={getMediaTitle(state.media)}>
           {getMediaTitle(state.media)}
         </div>
+        {#if getMediaArtist(state.media)}
+          <div class="track-artist" title={getMediaArtist(state.media)}>{getMediaArtist(state.media)}</div>
+        {/if}
       </div>
 
       <div class="track-time">
@@ -106,7 +133,7 @@
       <button
         on:click={audioPlayer.stop}
         class="control-btn close-btn"
-        title="Закрыть"
+        title={$_('common.close')}
       >
         <X size={16} />
       </button>
@@ -199,6 +226,30 @@
     color: var(--color-text);
     margin: 0; /* Убираем стандартные отступы */
     padding: 0; /* Убираем внутренние отступы */
+  }
+
+  .track-cover {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .track-cover.placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--overlay-subtle);
+    color: var(--color-accent);
+  }
+
+  .track-artist {
+    font-size: 0.75rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--color-text-muted);
   }
 
   .track-time {

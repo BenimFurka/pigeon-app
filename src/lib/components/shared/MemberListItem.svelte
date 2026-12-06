@@ -56,7 +56,7 @@
             <div class="name">{displayName}</div>
             <div class="meta">
                 {#if username}
-                    <span class="username">{username}</span>
+                    <span class="username meta-part">{username}</span>
                 {/if}
                 {#if role}
                     <span class="meta-part role">{role}</span>
@@ -146,39 +146,56 @@
     .meta {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 0;
         font-size: 0.8rem;
+        line-height: 1.25;
         color: var(--color-text-muted);
         flex-wrap: nowrap;
         white-space: nowrap;
         min-width: 0;
         max-width: 100%;
         overflow: hidden;
+    }
+
+    .meta > .meta-part {
+        display: inline-flex;
+        align-items: center;
+        min-width: 0;
+        overflow: hidden;
         text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .username {
         opacity: 0.8;
     }
 
-     .meta-part {
-        display: inline-flex;
-        align-items: center;
-    }
-
     .meta-part + .meta-part::before {
         content: '·';
         margin: 0 4px;
         opacity: 0.5;
+        flex-shrink: 0;
     }
 
     .meta-part.role {
         color: var(--color-text);
         opacity: 0.75;
+        flex-shrink: 0;
+    }
+
+    .meta-part.status {
+        flex-shrink: 0;
     }
 
     .meta-part.status.online {
         color: var(--color-online);
+    }
+
+    @media (max-width: 576px) {
+        .member-item {
+            padding: 6px 8px;
+            gap: 8px;
+        }
     }
 
     .member-actions :global(*) {

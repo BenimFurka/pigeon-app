@@ -10,6 +10,7 @@
     import { _ } from 'svelte-i18n';
     import Popover from '$lib/components/overlays/Popover.svelte';
     import { createDebouncedSearchTerm, isSearchTermActive } from '$lib/stores/searchQuery';
+    import { toAbsoluteMediaUrl } from '$lib/media-cache';
 
     import { apiErrorText } from '$lib/errors';
     // Props
@@ -269,7 +270,7 @@
                                             title={gif.title}
                                         >
                                             <img
-                                                src={gif.preview_url}
+                                                src={toAbsoluteMediaUrl(gif.preview_url ?? '')}
                                                 alt={gif.title}
                                                 loading="lazy"
                                             />
@@ -320,7 +321,7 @@
                                             title={gif.title}
                                         >
                                             <img
-                                                src={gif.preview_url}
+                                                src={toAbsoluteMediaUrl(gif.preview_url ?? '')}
                                                 alt={gif.title}
                                                 loading="lazy"
                                             />
@@ -384,7 +385,7 @@
                                     title={gif.title}
                                 >
                                     <img
-                                        src={gif.preview_url}
+                                        src={toAbsoluteMediaUrl(gif.preview_url ?? '')}
                                         alt={gif.title}
                                         loading="lazy"
                                     />
@@ -495,7 +496,7 @@
                                         title={gif.title}
                                     >
                                         <img
-                                            src={gif.preview_url}
+                                            src={toAbsoluteMediaUrl(gif.preview_url ?? '')}
                                             alt={gif.title}
                                             loading="lazy"
                                         />
@@ -546,7 +547,7 @@
                                 title={gif.title}
                             >
                                 <img
-                                    src={gif.preview_url}
+                                    src={toAbsoluteMediaUrl(gif.preview_url ?? '')}
                                     alt={gif.title}
                                     loading="lazy"
                                 />
@@ -610,7 +611,7 @@
                                 title={gif.title}
                             >
                                 <img
-                                    src={gif.preview_url}
+                                    src={toAbsoluteMediaUrl(gif.preview_url ?? '')}
                                     alt={gif.title}
                                     loading="lazy"
                                 />

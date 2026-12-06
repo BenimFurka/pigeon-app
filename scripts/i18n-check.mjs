@@ -17,9 +17,9 @@ import { fileURLToPath } from 'node:url';
 
 const APP_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SRC_DIR = join(APP_ROOT, 'src');
-const I18N_INDEX = join(SRC_DIR, 'lib', 'i18n', 'index.ts');
 const TRANSLATIONS_DIR = join(SRC_DIR, 'lib', 'i18n', 'translations');
 const FALLBACK_LOCALE = 'en';
+const REQUIRED_META = ['formatVersion', 'code', 'name', 'direction', 'hourCycle'];
 
 const SCAN_EXTENSIONS = new Set(['.svelte', '.ts', '.js']);
 const SKIP_DIRS = new Set(['node_modules', '.svelte-kit', 'build', 'dist']);
@@ -80,26 +80,16 @@ function extractPlaceholders(value) {
 // ---------- load locales ----------
 
 function loadLocales() {
-    const indexSrc = readFileSync(I18N_INDEX, 'utf8');
-
-    const supported = new Set();
-    const arrMatch = indexSrc.match(/SUPPORTED_LOCALES\s*=\s*\[([^\]]+)\]/);
-    if (arrMatch) {
-        for (const m of arrMatch[1].matchAll(/['"]([\w-]+)['"]/g)) supported.add(m[1]);
-    }
-
-    const registered = new Set();
-    for (const m of indexSrc.matchAll(/register\(\s*['"]([\w-]+)['"]/g)) registered.add(m[1]);
-
     const locales = new Map();
+    const rawLocales = new Map();
     const files = readdirSync(TRANSLATIONS_DIR).filter((f) => f.endsWith('.json'));
     for (const file of files) {
         const locale = file.replace(/\.json$/, '');
         const data = JSON.parse(readFileSync(join(TRANSLATIONS_DIR, file), 'utf8'));
+        rawLocales.set(locale, data);
         locales.set(locale, flattenJson(data));
     }
-
-    return { supported, registered, locales };
+    return { locales, rawLocales };
 }
 
 // ---------- scan sources ----------
@@ -162,7 +152,7 @@ function keySet(locales) {
     return all;
 }
 
-function analyze({ locales, supported, registered }, { usedStatic, dynamicPatterns, literals }) {
+function analyze({ locales, rawLocales }, { usedStatic, dynamicPatterns, literals }) {
     const allKeys = keySet(locales);
     const { prefixes, suffixes, unresolved } = buildDynamicMatchers(dynamicPatterns);
 
@@ -175,7 +165,27 @@ function analyze({ locales, supported, registered }, { usedStatic, dynamicPatter
         if (suffixes.some((s) => key.endsWith(s.suffix) && key.includes('.'))) used.add(key);
     }
 
-    const issues = { missing: [], unused: [], parity: [], placeholders: [], coverage: [] };
+    const issues = { meta: [], missing: [], unused: [], parity: [], placeholders: [] };
+
+    const metaCodes = new Map();
+    for (const [locale, data] of rawLocales) {
+        const meta = data && typeof data === 'object' && !Array.isArray(data) ? data._meta : null;
+        if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
+            issues.meta.push(`${locale}.json: no "_meta" object`);
+            continue;
+        }
+        for (const field of REQUIRED_META) {
+            if (meta[field] === undefined) issues.meta.push(`${locale}.json: missing "_meta.${field}"`);
+        }
+        if (typeof meta.code === 'string') {
+            if (!metaCodes.has(meta.code)) metaCodes.set(meta.code, locale);
+            else if (metaCodes.get(meta.code) !== locale) {
+                issues.meta.push(
+                    `code "${meta.code}" is declared by both ${metaCodes.get(meta.code)}.json and ${locale}.json`
+                );
+            }
+        }
+    }
 
     const sections = new Set();
     const fallbackKeys = new Set();
@@ -192,16 +202,6 @@ function analyze({ locales, supported, registered }, { usedStatic, dynamicPatter
         return true;
     });
     for (const key of literalKeys) used.add(key);
-
-    for (const loc of supported) {
-        if (!locales.has(loc)) issues.coverage.push(`supported locale '${loc}' has no JSON file`);
-    }
-    for (const loc of registered) {
-        if (!locales.has(loc)) issues.coverage.push(`registered locale '${loc}' has no JSON file`);
-    }
-    for (const loc of locales.keys()) {
-        if (!registered.has(loc)) issues.coverage.push(`file '${loc}.json' is not registered in index.ts`);
-    }
 
     const localeList = [...locales.keys()];
     const missingCandidates = new Map(usedStatic);
@@ -282,7 +282,7 @@ function printReport({ issues, stats }, { locales }) {
         console.log('');
     };
 
-    section('Locale coverage', issues.coverage, (s) => s);
+    section('Language metadata', issues.meta, (s) => s);
 
     section('Missing keys (used in code, absent from locale file)', issues.missing, (m) => {
         const flags = [
@@ -312,7 +312,7 @@ function printReport({ issues, stats }, { locales }) {
     }
 
     const problemCount =
-        issues.coverage.length + issues.missing.length +
+        issues.meta.length + issues.missing.length +
         issues.unused.length + issues.parity.length + issues.placeholders.length;
 
     if (problemCount === 0) {
