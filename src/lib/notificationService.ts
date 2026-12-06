@@ -1,5 +1,7 @@
 import { get } from 'svelte/store';
+import { base } from '$app/paths';
 import { config } from '$lib/config';
+import { toAbsoluteMediaUrl } from '$lib/media-cache';
 import type { Message, ChatPreview, UserPublic } from '$lib/types/models';
 
 class NotificationService {
@@ -33,7 +35,7 @@ class NotificationService {
         }
 
         try {
-            this.audio = new Audio('/assets/notification.mp3');
+            this.audio = new Audio(`${base}/assets/notification.mp3`);
             this.audio.volume = 0.5;
             await this.audio.load();
         } catch (error) {
@@ -87,15 +89,11 @@ class NotificationService {
     ): NotificationOptions {
         const options: NotificationOptions & { renotify?: boolean } = {
             body: this.createNotificationBody(chat, null, message),
-            icon: chat.avatar_url || '/favicon.png',
+            icon: chat.avatar_url ? toAbsoluteMediaUrl(chat.avatar_url) : `${base}/favicon.png`,
             tag: `chat-${chat.id}`,
             renotify: true,
             requireInteraction: false
         };
-
-        if (chat.avatar_url) {
-            options.icon = chat.avatar_url;
-        }
 
         return options;
     }

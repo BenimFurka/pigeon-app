@@ -16,7 +16,7 @@
     import JoinByInviteModal from '$lib/components/forms/modals/JoinByInviteModal.svelte';
     import { softNavigate } from '$lib/utils/softNavigation';
     import { activeChatId } from '$lib/stores/activeChat';
-    import { requestChatOpen } from '$lib/stores/chatNavigation';
+    import { requestChatOpen, rememberSelectedChat } from '$lib/stores/chatNavigation';
     import { joinByInviteTarget } from '$lib/stores/invitePrompt';
     import { takeInviteFromUrl } from '$lib/utils/invites';
     import { extractUsernameParam } from '$lib/utils/userLinks';
@@ -121,6 +121,7 @@
 
     function handleChatSelect(event: CustomEvent<{ chat: ChatPreview }>) {
         const { chat } = event.detail;
+        rememberSelectedChat(chat);
         selectedChat = chat;
         softNavigate(`/chats/${chat.id}`);
     }
@@ -233,8 +234,13 @@
             on:swipeMove={handleSwipeMove}
             on:swipeEnd={handleSwipeEnd}
         />
-        {#if isMobile && !selectedChat}
-            <BottomNav onOpenSettings={openSettings} settingsOpen={showSettingsModal} />
+        {#if isMobile}
+            <BottomNav
+                hidden={Boolean(selectedChat)}
+                {swipeDeltaX}
+                onOpenSettings={openSettings}
+                settingsOpen={showSettingsModal}
+            />
         {/if}
     </main>
 

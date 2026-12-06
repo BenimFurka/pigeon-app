@@ -1,8 +1,15 @@
 import { dehydrate, hydrate, type QueryClient } from '@tanstack/svelte-query';
 import { get, set, del } from 'idb-keyval';
+import { get as getStore } from 'svelte/store';
+import { servers } from '$lib/stores/servers';
 
 export const QUERY_CACHE_KEY = 'pigeon-query-cache-v1';
 export const QUERY_CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 7;
+
+function currentCacheKey(): string {
+  const activeId = getStore(servers).activeId;
+  return activeId ? `${QUERY_CACHE_KEY}:${activeId}` : QUERY_CACHE_KEY;
+}
 
 const PERSISTED_ROOT_KEYS = new Set(['chats', 'messages', 'profiles', 'avatars', 'polls']);
 const SAVE_THROTTLE_MS = 1000;
@@ -41,7 +48,7 @@ async function saveQueryClient(queryClient: QueryClient): Promise<void> {
       timestamp: Date.now(),
       clientState,
     };
-    await set(QUERY_CACHE_KEY, payload);
+    await set(currentCacheKey(), payload);
   } catch (err) {
     console.warn('[query-persist] save failed:', err);
   }
@@ -68,13 +75,13 @@ export function setupQueryPersistence(queryClient: QueryClient): Promise<void> {
 
   restorePromise = (async () => {
     try {
-      const stored = await get<PersistedBlob>(QUERY_CACHE_KEY);
+      const stored = await get<PersistedBlob>(currentCacheKey());
       if (stored?.clientState && stored.buster === 'v1') {
         const age = Date.now() - (stored.timestamp || 0);
         if (age <= QUERY_CACHE_MAX_AGE) {
           hydrate(queryClient, stored.clientState);
         } else {
-          await del(QUERY_CACHE_KEY);
+          await del(currentCacheKey());
         }
       }
     } catch (err) {
@@ -99,7 +106,7 @@ export async function clearPersistedQueryCache(): Promise<void> {
       clearTimeout(saveTimer);
       saveTimer = null;
     }
-    await del(QUERY_CACHE_KEY);
+    await del(currentCacheKey());
   } catch (err) {
     console.warn('[query-persist] clear failed:', err);
   }

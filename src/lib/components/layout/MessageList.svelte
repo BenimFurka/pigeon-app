@@ -110,6 +110,27 @@
     $: if (chatId && messagesQuery && queryChatId === chatId) {
         const data = $messagesQuery?.data || [];
 
+        const switchedChat = chatId !== lastChatId;
+        if (switchedChat) {
+            lastChatId = chatId;
+            didInitialScroll = false;
+            hasMoreOlder = true;
+            hasMoreNewer = false;
+            isLoadingNewer = false;
+            pendingScrollMessageId = null;
+            replyToMap = new Map();
+            lastMessageCount = 0;
+            lastMarkReadMessageId = 0;
+            floatingDate = null;
+            lastScrollTopForDate = 0;
+            const switchedFromChatId = chatId;
+            setTimeout(() => {
+                if (messagesContainer && chatId === switchedFromChatId) {
+                    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                }
+            }, 0);
+        }
+
         if (data !== messageList) {
             const hasChanged =
                 data.length !== messageList.length ||
@@ -147,7 +168,7 @@
                     });
                 }
 
-                if (messagesContainer && prevScrollHeight > 0) {
+                if (!switchedChat && messagesContainer && prevScrollHeight > 0) {
                     const container = messagesContainer;
                     requestAnimationFrame(() => {
                         const newScrollHeight = container.scrollHeight;
@@ -158,26 +179,6 @@
                     });
                 }
             }
-        }
-
-        if (chatId !== lastChatId) {
-            lastChatId = chatId;
-            didInitialScroll = false;
-            hasMoreOlder = true;
-            hasMoreNewer = false;
-            isLoadingNewer = false;
-            pendingScrollMessageId = null;
-            replyToMap = new Map();
-            lastMessageCount = 0;
-            lastMarkReadMessageId = 0;
-            floatingDate = null;
-            lastScrollTopForDate = 0;
-            messageList = [];
-            setTimeout(() => {
-                if (messagesContainer) {
-                    messagesContainer.scrollTop = messagesContainer.scrollHeight;
-                }
-            }, 0);
         }
 
         if (messageList.length > lastMessageCount && lastMessageCount > 0 && isUserAtBottom && !isJumping) {
@@ -351,26 +352,28 @@
         const oldestId = oldestServerMessageId();
         if (oldestId == null) return;
 
+        const targetChatId = chatId;
         isLoadingOlder = true;
         const prevScrollHeight = messagesContainer.scrollHeight;
         const prevScrollTop = messagesContainer.scrollTop;
 
         try {
-            const older = await fetchMessages(chatId, { limit: PAGE_SIZE, before_id: oldestId });
-            if (older.length < PAGE_SIZE) {
-                hasMoreOlder = false;
-            }
+            const older = await fetchMessages(targetChatId, { limit: PAGE_SIZE, before_id: oldestId });
 
-            queryClient.setQueryData<MessageType[]>(messageKeys.list(chatId), (prev) => {
+            queryClient.setQueryData<MessageType[]>(messageKeys.list(targetChatId), (prev) => {
                 const base = prev || [];
                 return mergeMessages(base, older);
             });
 
-            await Promise.resolve();
-
-            const nextScrollHeight = messagesContainer.scrollHeight;
-            const delta = nextScrollHeight - prevScrollHeight;
-            messagesContainer.scrollTop = prevScrollTop + delta;
+            if (chatId === targetChatId) {
+                if (older.length < PAGE_SIZE) {
+                    hasMoreOlder = false;
+                }
+                await Promise.resolve();
+                const nextScrollHeight = messagesContainer.scrollHeight;
+                const delta = nextScrollHeight - prevScrollHeight;
+                messagesContainer.scrollTop = prevScrollTop + delta;
+            }
         } finally {
             isLoadingOlder = false;
         }
@@ -386,26 +389,28 @@
         const newestId = newestServerMessageId();
         if (newestId == null) return;
 
+        const targetChatId = chatId;
         isLoadingNewer = true;
         const prevScrollHeight = messagesContainer.scrollHeight;
         const prevScrollTop = messagesContainer.scrollTop;
 
         try {
-            const newer = await fetchMessages(chatId, { limit: PAGE_SIZE, after_id: newestId });
-            if (newer.length < PAGE_SIZE) {
-                hasMoreNewer = false;
-            }
+            const newer = await fetchMessages(targetChatId, { limit: PAGE_SIZE, after_id: newestId });
 
-            queryClient.setQueryData<MessageType[]>(messageKeys.list(chatId), (prev) => {
+            queryClient.setQueryData<MessageType[]>(messageKeys.list(targetChatId), (prev) => {
                 const base = prev || [];
                 return mergeMessages(base, newer);
             });
 
-            await Promise.resolve();
-
-            const nextScrollHeight = messagesContainer.scrollHeight;
-            const delta = nextScrollHeight - prevScrollHeight;
-            messagesContainer.scrollTop = prevScrollTop + delta;
+            if (chatId === targetChatId) {
+                if (newer.length < PAGE_SIZE) {
+                    hasMoreNewer = false;
+                }
+                await Promise.resolve();
+                const nextScrollHeight = messagesContainer.scrollHeight;
+                const delta = nextScrollHeight - prevScrollHeight;
+                messagesContainer.scrollTop = prevScrollTop + delta;
+            }
         } finally {
             isLoadingNewer = false;
         }
@@ -548,6 +553,8 @@
 
         queryClient.setQueryData<MessageType[]>(messageKeys.list(currentChatId), mergeLocalMessages(currentChatId, context.messages));
 
+        if (chatId !== currentChatId) return;
+
         const olderMsgs = context.messages.filter(m => m.id < messageId);
         const newerMsgs = context.messages.filter(m => m.id > messageId);
         hasMoreOlder = olderMsgs.length >= PAGE_SIZE;
@@ -556,6 +563,7 @@
         await tick();
         await new Promise(resolve => setTimeout(resolve, 0));
 
+        if (chatId !== currentChatId) return;
         const container = messagesContainer;
         if (!container) return;
         const targetEl = container.querySelector(`[data-message-id="${messageId}"]`);

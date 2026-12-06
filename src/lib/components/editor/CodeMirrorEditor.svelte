@@ -3,7 +3,8 @@
 </script>
 <script lang="ts">
     import { onMount, onDestroy, createEventDispatcher } from 'svelte';
-    import { EditorView, keymap, highlightActiveLine, placeholder as cmPlaceholder, lineNumbers } from '@codemirror/view';
+    import { EditorView, keymap, highlightActiveLine, lineNumbers, ViewPlugin, WidgetType, Decoration } from '@codemirror/view';
+    import type { DecorationSet, ViewUpdate } from '@codemirror/view';
     import { EditorState } from '@codemirror/state';
     import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
     import { markdown } from '@codemirror/lang-markdown';
@@ -29,6 +30,9 @@
     const dispatch = createEventDispatcher<{ change: { markdown: string }; submit: void }>();
 
     const editorId = nextEditorId++;
+    const coarsePointer = typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(pointer: coarse)').matches;
 
     let editorContainer: HTMLDivElement;
     let view: EditorView | null = null;
@@ -116,6 +120,9 @@
     function handleWrapperKeydown(event: KeyboardEvent) {
         if (event.isComposing) return;
         if (wasMentionKeyHandled()) return;
+
+        const bindingHasModifiers = Boolean(sendKeyBinding.ctrl || sendKeyBinding.alt || sendKeyBinding.meta || sendKeyBinding.shift);
+        if (coarsePointer && !bindingHasModifiers) return;
 
         if (matchesHotkey(event, sendKeyBinding)) {
             event.preventDefault();
@@ -218,6 +225,57 @@
         }
     });
 
+    class PlaceholderWidget extends WidgetType {
+        constructor(readonly content: string) {
+            super();
+        }
+
+        eq(other: PlaceholderWidget) {
+            return other.content === this.content;
+        }
+
+        toDOM() {
+            const wrap = document.createElement('span');
+            wrap.className = 'cm-placeholder';
+            wrap.style.pointerEvents = 'none';
+            wrap.textContent = this.content;
+            wrap.setAttribute('aria-hidden', 'true');
+            return wrap;
+        }
+
+        ignoreEvent() {
+            return false;
+        }
+    }
+
+    const placeholderExtension = (content: string) => [
+        ViewPlugin.fromClass(
+            class {
+                decorations: DecorationSet;
+
+                constructor(view: EditorView) {
+                    this.decorations = this.build(view);
+                }
+
+                update(update: ViewUpdate) {
+                    if (update.docChanged) this.decorations = this.build(update.view);
+                }
+
+                build(view: EditorView): DecorationSet {
+                    if (!content || view.state.doc.length > 0) return Decoration.none;
+                    return Decoration.set([
+                        Decoration.widget({
+                            widget: new PlaceholderWidget(content),
+                            side: 1,
+                        }).range(0),
+                    ]);
+                }
+            },
+            { decorations: (v) => v.decorations }
+        ),
+        EditorView.contentAttributes.of({ 'aria-placeholder': content }),
+    ];
+
 
     function createEditor() {
         if (view) {
@@ -226,8 +284,8 @@
         
         const editorTheme = EditorView.theme({
             '&': { backgroundColor: 'transparent', color: 'var(--color-text)', height: '100%', fontSize: '14px' },
-            '.cm-scroller': { fontFamily: 'inherit', overflow: 'auto' },
-            '.cm-content': { padding: variant === 'compact' ? '10px 12px' : '16px 20px', fontFamily: 'inherit', lineHeight: '1.5', caretColor: 'var(--color-accent)', minHeight: '20px' },
+            '.cm-scroller': { fontFamily: 'inherit', overflowX: 'hidden', overflowY: 'auto' },
+            '.cm-content': { padding: variant === 'compact' ? '10px 12px' : '16px 20px', fontFamily: 'inherit', lineHeight: '1.5', caretColor: 'var(--color-accent)', minHeight: '20px', minWidth: '0', flexShrink: '1' },
             '.cm-line': { padding: '0' },
             '.cm-gutters': { backgroundColor: 'transparent', border: 'none', color: 'var(--color-text-muted)', minWidth: variant === 'full' ? '40px' : '0', display: variant === 'full' ? 'block' : 'none' },
             '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'transparent' },
@@ -237,6 +295,7 @@
             '.cm-placeholder': {
                 color: 'var(--color-text-muted)',
                 fontStyle: 'italic',
+                display: 'inline-block',
                 maxWidth: '100%',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -358,7 +417,7 @@
         const extensions = [
             history(), highlightActiveLine(), keymap.of([...defaultKeymap, ...historyKeymap]),
             markdown({ extensions: [GFM, spoilerExtension, underlineExtension, inlineMathExtension] }),
-            syntaxHighlighting(markdownHighlighting), cmPlaceholder(placeholder), updateListener,
+            syntaxHighlighting(markdownHighlighting), placeholderExtension(placeholder), updateListener,
             markdownLivePreview,
             markdownBlockPreview,
             mentionExtension,
@@ -398,7 +457,7 @@
         border-radius: var(--radius-md); transition: border-color 0.2s, box-shadow 0.2s; display: flex; flex-direction: column;
     }
     .cm-wrapper.compact { min-height: 40px; max-height: 200px; overflow-y: auto; }
-    .cm-wrapper.full { flex: 1; min-height: 0; border-radius: 0; border: none; background: transparent; }
+    .cm-wrapper.full { flex: 1; min-width: 0; min-height: 0; border-radius: 0; border: none; background: transparent; }
     .cm-wrapper:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--color-accent-soft); }
     .cm-wrapper.full:focus-within { box-shadow: none; }
     .cm-wrapper::-webkit-scrollbar { width: 4px; }

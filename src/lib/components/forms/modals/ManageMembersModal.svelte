@@ -410,4 +410,10 @@
     .banned-row :global(.btn) {
         margin: 0;
     }
+
+    @media (max-width: 576px) {
+        .banned-row {
+            padding: 6px 8px;
+        }
+    }
 </style>

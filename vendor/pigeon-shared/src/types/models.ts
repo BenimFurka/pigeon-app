@@ -113,6 +113,13 @@ export interface ChatPreview {
     unread_count?: number;
     pinned_message?: Message | null;
 }
+
+export interface MessageDraft {
+    chat_id: number;
+    content: string;
+    reply_to_message_id: number | null;
+    updated_at: string;
+}
  
 export interface ChatMember {
     chat_id: number;
@@ -185,6 +192,8 @@ export interface AudioMedia {
     mime_type: string;
     file_size: number;
     thumbnail_url?: string | null;
+    title?: string | null;
+    artist?: string | null;
 }
 
 export interface VoiceMedia {

@@ -8,6 +8,7 @@
     import { useCurrentProfile, useUpdateCurrentProfile, useUploadAvatar } from '$lib/queries/profile';
     import { isValidUsername } from '$lib/utils/userLinks';
     import { logout } from '$lib/stores/auth';
+    import { clearActiveSessionSnapshot } from '$lib/stores/servers';
     import { apiErrorText } from '$lib/errors';
 
     // Event dispatcher
@@ -100,6 +101,7 @@
 
     function handleLogout() {
         logout();
+        clearActiveSessionSnapshot();
         dispatch('close');
     }
 </script>

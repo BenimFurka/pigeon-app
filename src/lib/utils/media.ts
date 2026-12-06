@@ -52,7 +52,7 @@ export function getMediaTitle(media: MessageMedia): string {
         case 'Photo': return 'Photo';
         case 'Video': return 'Video';
         case 'Document': return (media).file_name || 'Document';
-        case 'Audio': return (media).file_name || 'Audio';
+        case 'Audio': return (media).title || (media).file_name || 'Audio';
         case 'Voice': return 'Voice Message';
         case 'Poll': return (media).question;
         case 'Geo': return (media).title || 'Location';
@@ -80,8 +80,11 @@ export function getMediaSubtitle(media: MessageMedia): string {
         case 'Document': return formatFileSize((media).file_size);
         case 'Audio': {
             const audio = media;
-            const audioDuration = audio.duration ? formatDuration(audio.duration) : '';
-            return `${audioDuration} • ${formatFileSize(audio.file_size)}`;
+            const parts: string[] = [];
+            if (audio.artist) parts.push(audio.artist);
+            if (audio.duration) parts.push(formatDuration(audio.duration));
+            parts.push(formatFileSize(audio.file_size));
+            return parts.join(' • ');
         }
         case 'Voice': {
             const voice = media;
@@ -458,6 +461,7 @@ export function getMediaThumbnailUrl(media: MessageMedia): string | null {
     case 'Photo': return (media).thumbnail_url || null;
     case 'Video': return (media).thumbnail_url || null;
     case 'Gif': return (media).preview_url || null;
+    case 'Audio': return (media).thumbnail_url || null;
     default: return null;
   }
 }

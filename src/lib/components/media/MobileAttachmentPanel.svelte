@@ -1,6 +1,6 @@
 <script lang="ts">
     import { createEventDispatcher, onDestroy, onMount } from 'svelte';
-    import { X, Images, Music, FileText, Loader2, Plus, Film, Image as ImageIcon } from 'lucide-svelte';
+    import { X, Images, Music, FileText, Loader2, Plus, Film, Image as ImageIcon, ChevronDown, ChevronUp, Paperclip } from 'lucide-svelte';
     import { _, format } from 'svelte-i18n';
     import { describeError } from '$lib/errors';
     import GalleryCell from './GalleryCell.svelte';
@@ -19,6 +19,10 @@
     type PanelTab = GalleryKind | 'files';
 
     export let allowedPermissions: number = ALL_PERMISSIONS;
+    export let initialMedia: GalleryMediaItem[] = [];
+    export let initialFiles: File[] = [];
+    export let initialTab: PanelTab | undefined = undefined;
+    export let collapsible: boolean = false;
 
     const dispatch = createEventDispatcher<{
         close: void;
@@ -38,6 +42,7 @@
     let permsChecked = false;
     let selectedMedia = new Map<string, GalleryMediaItem>();
     let selectedFiles: File[] = [];
+    let collapsed = false;
     let error: string | null = null;
 
     let scrollEl: HTMLDivElement | undefined;
@@ -176,10 +181,15 @@
     }
 
     onMount(() => {
-        tab = 'media';
+        tab = initialTab ?? 'media';
+        selectedMedia = new Map(initialMedia.map((item) => [item.uri, item]));
+        if (initialFiles.length > 0) {
+            addFiles(initialFiles);
+        }
+        if (tab === 'files') return;
         (async () => {
             await refreshPermissions();
-            if (permissions.media) {
+            if (permissions[tab]) {
                 loadPage(false);
             }
         })();
@@ -190,7 +200,31 @@
     });
 </script>
 
-<div class="mobile-attach-panel" role="dialog" aria-label={$_('gallery.title')}>
+<div class="mobile-attach-panel" class:collapsed role="dialog" aria-label={$_('gallery.title')}>
+    {#if collapsed}
+        <div class="collapsed-bar">
+            <Paperclip size={16} />
+            <span class="collapsed-text">
+                {#if selectedCount > 0}
+                    {$format('gallery.selected_count', { values: { count: selectedCount } })}
+                {:else}
+                    {$_('pending_attachments.title')}
+                {/if}
+            </span>
+            <button
+                type="button"
+                class="collapse-btn"
+                on:click={() => (collapsed = false)}
+                aria-label={$_('gallery.expand')}
+                title={$_('gallery.expand')}
+            >
+                <ChevronUp size={18} />
+            </button>
+            <button type="button" class="close-btn" on:click={handleClose} aria-label={$_('common.close')}>
+                <X size={18} />
+            </button>
+        </div>
+    {:else}
     <div class="panel-header">
         <div class="tabs">
             <button
@@ -226,6 +260,17 @@
                 <span class="selected-count">
                     {$format('gallery.selected_count', { values: { count: selectedCount } })}
                 </span>
+            {/if}
+            {#if collapsible}
+                <button
+                    type="button"
+                    class="collapse-btn"
+                    on:click={() => (collapsed = true)}
+                    aria-label={$_('gallery.collapse')}
+                    title={$_('gallery.collapse')}
+                >
+                    <ChevronDown size={18} />
+                </button>
             {/if}
             <button type="button" class="close-btn" on:click={handleClose} aria-label={$_('common.close')}>
                 <X size={20} />
@@ -315,6 +360,7 @@
             {/if}
         {/if}
     </div>
+    {/if}
 
     <input
         type="file"
@@ -350,6 +396,45 @@
             transform: translateY(0);
             opacity: 1;
         }
+    }
+
+    .mobile-attach-panel.collapsed {
+        height: auto;
+        min-height: 0;
+        max-height: none;
+    }
+
+    .collapsed-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+    }
+
+    :global(.collapsed-bar > svg) {
+        color: var(--color-accent);
+        flex-shrink: 0;
+    }
+
+    .collapsed-text {
+        flex: 1;
+        min-width: 0;
+        font-size: 14px;
+        color: var(--color-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .collapse-btn {
+        border: none;
+        background: transparent;
+        color: var(--color-text-muted);
+        padding: 8px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        flex-shrink: 0;
     }
 
     .panel-header {

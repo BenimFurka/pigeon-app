@@ -27,6 +27,8 @@
 		"./stores/*": "./src/stores/*.ts",
 		"./theme/*": "./src/theme/*.ts",
 		"./themes": "./src/themes/index.ts",
+		"./i18n": "./src/i18n/index.ts",
+		"./i18n/*": "./src/i18n/*.ts",
 		"./utils/*": "./src/utils/*.ts",
 		"./tokens.css": "./src/tokens.css",
 		"./base.css": "./src/base.css"

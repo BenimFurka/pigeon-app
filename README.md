@@ -1,7 +1,7 @@
 # Pigeon App
 
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)
-![Version](https://img.shields.io/badge/version-0.0.1-green.svg)
+![Version](https://img.shields.io/badge/version-1.9.0-green.svg)
 ![Node](https://img.shields.io/badge/node-%3E%3D19.0.0-brightgreen.svg)
 ![Rust](https://img.shields.io/badge/rust-1.70%2B-orange.svg)
 ![Svelte](https://img.shields.io/badge/svelte-4.0%2B-red.svg)
@@ -87,7 +87,6 @@ pigeon-app/
 ├── package.json           # Node.js dependencies
 ├── svelte.config.js       # Svelte configuration
 ├── tsconfig.json          # TypeScript configuration
-├── pwa-assets.config.ts   # PWA assets configuration
 └── vite.config.ts         # Vite configuration
 ```
 
@@ -147,6 +146,10 @@ The application uses a configuration system that can be customized:
 
 - **Server Configuration**: Host, port, and API settings
   > NOTE: The server configuration is not public. It's private and used for development purposes.
+  > Server profiles can be managed in Settings -> Configuration -> Servers (add/remove/switch, JSON import/export).
+  > At build time, default server profiles can be seeded via the `VITE_SERVERS` env variable - a JSON array like
+  > `[{"name":"Main","host":"1.2.3.4","port":7443,"secure":true},{"name":"Backup","host":"5.6.7.8","port":7443,"secure":true}]`.
+  > Legacy single-server variables `VITE_DEFAULT_SERVER_HOST/SECURE/PORT` are still supported as a fallback.
 
 - **WebSocket Settings**: Reconnection delay and other WebSocket options
 - **App Settings**: Default language and version

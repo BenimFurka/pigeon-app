@@ -6,6 +6,7 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.database.Cursor
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -326,24 +327,25 @@ class GalleryPlugin(private val activity: Activity) : Plugin(activity) {
     // region thumbnails
 
     private fun loadBitmap(uri: Uri, size: Int): Bitmap? {
-        return if (sdkInt() >= Build.VERSION_CODES.Q) {
+        if (sdkInt() >= Build.VERSION_CODES.Q) {
             try {
-                resolver.loadThumbnail(uri, Size(size, size), null)
+                val bitmap = resolver.loadThumbnail(uri, Size(size, size), null)
+                if (bitmap != null) return bitmap
             } catch (e: Exception) {
-                null
             }
-        } else {
-            val retriever = MediaMetadataRetriever()
+        }
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(activity, uri)
+            val embedded = retriever.embeddedPicture
+            val decoded = if (embedded != null) BitmapFactory.decodeByteArray(embedded, 0, embedded.size) else null
+            decoded ?: retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        } catch (e: Exception) {
+            null
+        } finally {
             try {
-                retriever.setDataSource(activity, uri)
-                retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            } catch (e: Exception) {
-                null
-            } finally {
-                try {
-                    retriever.release()
-                } catch (_: Exception) {
-                }
+                retriever.release()
+            } catch (_: Exception) {
             }
         }
     }

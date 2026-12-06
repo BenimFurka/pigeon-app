@@ -2,11 +2,11 @@
     import { useChats } from '$lib/queries/chats';
     import SearchResultsList from '$lib/components/layout/SearchResultsList.svelte';
     import ChatElement from '$lib/components/shared/ChatElement.svelte';
-    import { ChatType, type ChatPreview, type UserPublic } from '$lib/types/models';
+    import { ChatType, type ChatPreview, type UserPublic, type MessageDraft } from '$lib/types/models';
     import { createEventDispatcher, onMount } from 'svelte';
     import { cubicOut } from 'svelte/easing';
     import type { TransitionConfig } from 'svelte/transition';
-    import { chatNavigationTarget, clearChatOpenRequest } from '$lib/stores/chatNavigation';
+    import { chatNavigationTarget, clearChatOpenRequest, rememberSelectedChat } from '$lib/stores/chatNavigation';
     import { requestMessageJump } from '$lib/stores/messageJump';
     import { _ } from 'svelte-i18n';
     import { queryClient } from '$lib/query';
@@ -16,6 +16,8 @@
     import { get } from 'svelte/store';
     import { loggedIn } from '$lib/stores/auth';
     import { emptySearchView, type SearchViewState } from '$lib/utils/searchState';
+    import { useDrafts, migrateEphemeralDrafts } from '$lib/queries/drafts';
+    import { draftsMap } from '$lib/stores/drafts';
 
     import { apiErrorText } from '$lib/errors';
     // Props
@@ -28,6 +30,7 @@
 
     // Queries and stores
     const chatsQuery = useChats();
+    useDrafts();
 
     // State
     let pendingChatId: number | null = null;
@@ -48,6 +51,8 @@
     $: isLoading = Boolean($chatsQuery.isLoading);
     $: error = $chatsQuery.error ? apiErrorText($chatsQuery.error) : null;
     $: hasCachedChats = chatList.length > 0;
+
+    $: migrateEphemeralDrafts(chatList, Object.values($draftsMap).filter((d): d is MessageDraft => d != null));
 
     // Reactive statements
     $: if (pendingChatId !== null && chatList.length) {
@@ -153,6 +158,7 @@
 
     // Event handlers
     function handleSelect(event: CustomEvent<{ chat: ChatPreview }>) {
+        rememberSelectedChat(event.detail.chat);
         dispatch('select', event.detail);
     }
 
@@ -162,6 +168,7 @@
             requestMessageJump(Number(chat.id), messageId);
             return;
         }
+        rememberSelectedChat(chat);
         dispatch('select', { chat });
         if (messageId != null) {
             requestMessageJump(Number(chat.id), messageId);
@@ -190,6 +197,7 @@
             (c) => c.chat_type === ChatType.DM && c.other_user?.id === user.id
         );
         if (existing) {
+            rememberSelectedChat(existing);
             dispatch('select', { chat: existing });
         } else {
             dispatch('startDm', { user });
@@ -201,6 +209,7 @@
         const match = chatList.find((chat) => Number(chat.id) === chatId);
         if (match) {
             selectedChatId = Number(match.id);
+            rememberSelectedChat(match);
             dispatch('select', { chat: match });
             pendingChatId = null;
             clearChatOpenRequest();

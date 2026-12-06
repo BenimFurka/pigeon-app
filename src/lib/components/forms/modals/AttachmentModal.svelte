@@ -1,6 +1,6 @@
 <script lang="ts">
     import { createEventDispatcher, tick, onMount } from 'svelte';
-    import type { PendingAttachment } from '$lib/types/models';
+    import type { PendingAttachment, AudioMedia } from '$lib/types/models';
     import { X, Upload, Image, Video, Music, FileText, Plus, Maximize2, Images, FolderOpen } from 'lucide-svelte';
     import Button from '$lib/components/shared/Button.svelte';
     import Modal from '$lib/components/overlays/Modal.svelte';
@@ -9,7 +9,9 @@
     import { gallerySupported } from '$lib/utils/gallery';
     import { _, format } from 'svelte-i18n';
     import { createPendingAttachment, disposePendingAttachments } from '$lib/utils/media';
+    import { extractLocalAudioTags } from '$lib/utils/audioTags';
     import { ALL_PERMISSIONS, hasPermission, permissionForFile } from '$lib/utils/permissions';
+    import { hotkeys, matchesHotkey } from '$lib/stores/hotkeys';
 
     // Props
     export let open: boolean = false;
@@ -25,7 +27,7 @@
 
     // Event dispatcher
     const dispatch = createEventDispatcher<{
-        close: void;
+        close: { content: string; pending: PendingAttachment[] };
         sent: { content: string; pending: PendingAttachment[] };
         openFullEditor: { content: string; pending: PendingAttachment[] };
     }>();
@@ -47,6 +49,24 @@
         addFiles(event.detail);
     }
 
+    const coarsePointer = typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(pointer: coarse)').matches;
+
+    $: sendKeyBinding = $hotkeys.send_message;
+
+    function handleMessageKeydown(event: KeyboardEvent) {
+        if (event.isComposing) return;
+        const bindingHasModifiers = Boolean(
+            sendKeyBinding.ctrl || sendKeyBinding.alt || sendKeyBinding.meta || sendKeyBinding.shift
+        );
+        if (coarsePointer && !bindingHasModifiers) return;
+        if (matchesHotkey(event, sendKeyBinding)) {
+            event.preventDefault();
+            handleSend();
+        }
+    }
+
     // DOM refs
     let inputElement: HTMLTextAreaElement | undefined;
     let fileInput: HTMLInputElement;
@@ -54,8 +74,14 @@
 
     // Event handlers
     function handleClose() {
+        const closedContent = messageContent;
+        const closedPending = [...pending];
         resetState();
-        dispatch('close');
+        dispatch('close', { content: closedContent, pending: closedPending });
+    }
+
+    export function getComposerState(): { content: string; pending: PendingAttachment[] } {
+        return { content: messageContent, pending: [...pending] };
     }
 
     function handleFileSelect(event: Event) {
@@ -107,7 +133,7 @@
         error = null;
         isDragging = false;
         hasInitialized = false;
-        dispatch('close');
+        dispatch('close', { content: '', pending: [] });
     }
 
     function handleOpenFullEditor() {
@@ -122,7 +148,7 @@
         error = null;
         isDragging = false;
         hasInitialized = false;
-        dispatch('close');
+        dispatch('close', { content: '', pending: [] });
     }
 
     // Utility functions
@@ -151,8 +177,29 @@
         });
 
         if (validFiles.length > 0) {
-            pending = [...pending, ...validFiles.map((file) => createPendingAttachment(file))];
+            const created = validFiles.map((file) => createPendingAttachment(file));
+            pending = [...pending, ...created];
+            hydrateAudioPreviews(created);
             if (!rejected) error = null;
+        }
+    }
+
+    function hydrateAudioPreviews(items: PendingAttachment[]) {
+        for (const item of items) {
+            if (item.localMedia.type !== 'Audio') continue;
+            void extractLocalAudioTags(item.file).then((tags) => {
+                if (!tags.title && !tags.artist && !tags.cover) return;
+                if (!pending.includes(item)) return;
+                const localMedia = item.localMedia as AudioMedia;
+                if (tags.title) localMedia.title = tags.title;
+                if (tags.artist) localMedia.artist = tags.artist;
+                if (tags.cover) {
+                    const coverUrl = URL.createObjectURL(tags.cover);
+                    item.previewUrl = coverUrl;
+                    localMedia.thumbnail_url = coverUrl;
+                }
+                pending = [...pending];
+            });
         }
     }
 
@@ -165,7 +212,6 @@
     }
 
     function resetState() {
-        disposePendingAttachments(pending);
         pending = [];
         messageContent = '';
         error = null;
@@ -321,9 +367,13 @@
                                 {/if}
                             </div>
                             <div class="attachment-info">
-                                <div class="attachment-name">{attachment.file.name}</div>
+                                <div class="attachment-name" title={attachment.file.name}>{attachment.file.name}</div>
                                 <div class="attachment-meta">
-                                    {$_('attachments.will_upload_on_send')}
+                                    {#if attachment.localMedia.type === 'Audio' && attachment.localMedia.artist}
+                                        {attachment.localMedia.artist}
+                                    {:else}
+                                        {$_('attachments.will_upload_on_send')}
+                                    {/if}
                                 </div>
                             </div>
                             <button
@@ -357,6 +407,7 @@
                         id="message-content"
                         bind:value={messageContent}
                         on:input={adjustTextareaHeight}
+                        on:keydown={handleMessageKeydown}
                         bind:this={inputElement}
                         placeholder={$_('attachments.add_message_text')}
                         class="message-textarea"

@@ -302,6 +302,20 @@ export interface PollUpdatedMessage {
     };
 }
 
+export interface DraftUpdatedMessage {
+    type: 'draft_updated';
+    data: {
+        draft: import('./models').MessageDraft;
+    };
+}
+
+export interface DraftDeletedMessage {
+    type: 'draft_deleted';
+    data: {
+        chat_id: number;
+    };
+}
+
 export type ServerMessage =
     | PongMessage
     | AuthenticatedMessage
@@ -323,5 +337,7 @@ export type ServerMessage =
     | PollCreatedMessage
     | PollVotedMessage
     | PollClosedMessage
-    | PollUpdatedMessage;
+    | PollUpdatedMessage
+    | DraftUpdatedMessage
+    | DraftDeletedMessage;
 

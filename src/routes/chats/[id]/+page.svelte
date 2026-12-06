@@ -13,7 +13,7 @@
     import CreateChatModal from '$lib/components/forms/modals/CreateChatModal.svelte';
     import JoinByInviteModal from '$lib/components/forms/modals/JoinByInviteModal.svelte';
     import SettingsModal from '$lib/components/forms/modals/SettingsModal.svelte';
-    import { requestChatOpen } from '$lib/stores/chatNavigation';
+    import { requestChatOpen, getRememberedChat, rememberSelectedChat } from '$lib/stores/chatNavigation';
     import { activeChatId } from '$lib/stores/activeChat';
     import { joinByInviteTarget } from '$lib/stores/invitePrompt';
     import { takeInviteFromUrl } from '$lib/utils/invites';
@@ -97,8 +97,17 @@
     $: rightVisible = isMobile ? Boolean(selectedChat) : true;
     $: activeChatId.set(selectedChat?.id != null && selectedChat.id > 0 ? selectedChat.id : null);
 
+    $: routeChatId = Number($page.params.id);
+    $: if (Number.isFinite(routeChatId) && routeChatId !== 0) {
+        const remembered = getRememberedChat(routeChatId);
+        if (remembered && selectedChat?.id !== remembered.id) {
+            selectedChat = remembered;
+        }
+    }
+
     function handleChatSelect(event: CustomEvent<{ chat: ChatPreview }>) {
         const { chat } = event.detail;
+        rememberSelectedChat(chat);
         selectedChat = chat;
         softNavigate(`/chats/${chat.id}`);
     }

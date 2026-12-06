@@ -14,6 +14,10 @@
     import Modal from '$lib/components/overlays/Modal.svelte';
     import EmojiPicker from '$lib/components/media/EmojiPicker.svelte';
     import GifPicker from '$lib/components/media/GifPicker.svelte';
+    import MobileAttachmentPanel from '$lib/components/media/MobileAttachmentPanel.svelte';
+    import { isAndroidTauri, galleryMockEnabled, readGalleryFile, type GalleryMediaItem } from '$lib/utils/gallery';
+    import { ALL_PERMISSIONS } from '$lib/utils/permissions';
+    import { describeError } from '$lib/errors';
 
     import { _, format } from 'svelte-i18n';
     import type { Message, MessageMedia, GifItem, PendingAttachment } from '$lib/types/models';
@@ -31,7 +35,7 @@
     export let editingMessage: Message | null = null;
 
     const dispatch = createEventDispatcher<{
-        close: { draft: string; pending: PendingAttachment[] };
+        close: { draft: string; pending: PendingAttachment[]; mobileSelection?: { media: GalleryMediaItem[]; files: File[] } };
         send: { content: string; attachmentIds?: number[]; media?: MessageMedia[]; pending?: PendingAttachment[] };
         saveEdit: { messageId: number; content: string };
     }>();
@@ -50,12 +54,20 @@
     let fileInput: HTMLInputElement;
     let attachmentError: string | null = null;
     let pendingAttachments: PendingAttachment[] = [];
+    let mobileAttachOpen = false;
+    let mobileAttachTab: 'media' | 'audio' | 'files' | undefined = undefined;
+    let mobileSelection: { media: GalleryMediaItem[]; files: File[] } = { media: [], files: [] };
 
     // Computed values
     $: isEditMode = editingMessage != null;
+    $: galleryAttachCapable = Boolean(chatContext?.isMobile) && (isAndroidTauri() || galleryMockEnabled());
+    $: mobileSelectionCount = mobileSelection.media.length + mobileSelection.files.length;
+    $: mobilePermissions = chatContext?.myMembership?.permissions ?? ALL_PERMISSIONS;
     $: sendKeyBinding = $hotkeys.send_message_full_editor;
     $: sendKeyHint = formatSendKeyHint(sendKeyBinding);
-    $: placeholderText = $_('full_editor.placeholder').replace('Ctrl+Enter', sendKeyHint);
+    $: placeholderText = chatContext?.isMobile
+        ? $_('full_editor.placeholder_short')
+        : $_('full_editor.placeholder').replace('Ctrl+Enter', sendKeyHint);
 
     $: mentionItems = (() => {
         const members = chatContext?.chat?.members ?? [];
@@ -106,11 +118,21 @@
     // Actions
     function handleClose() {
         const finalDraft = editorComponent?.getEditorMarkdown() ?? currentDraft;
-        dispatch('close', { draft: finalDraft, pending: pendingAttachments });
+        const hasMobileSelection = mobileSelectionCount > 0;
+        dispatch('close', {
+            draft: finalDraft,
+            pending: pendingAttachments,
+            mobileSelection: hasMobileSelection
+                ? { media: [...mobileSelection.media], files: [...mobileSelection.files] }
+                : undefined,
+        });
         pendingAttachments = [];
+        mobileSelection = { media: [], files: [] };
+        mobileAttachOpen = false;
+        mobileAttachTab = undefined;
     }
 
-    function handleSend() {
+    async function handleSend() {
         const content = (editorComponent?.getEditorMarkdown() ?? '').trim();
 
         if (isEditMode) {
@@ -121,15 +143,43 @@
             return;
         }
 
-        if (!content && pendingAttachments.length === 0) return;
+        const allPending = [...pendingAttachments];
+        if (galleryAttachCapable && mobileSelectionCount > 0) {
+            try {
+                for (const item of mobileSelection.media) {
+                    allPending.push(createPendingAttachment(await readGalleryFile(item)));
+                }
+                for (const file of mobileSelection.files) {
+                    allPending.push(createPendingAttachment(file));
+                }
+            } catch (err) {
+                console.error('[FullMessageEditor] Failed to read gallery selection:', err);
+                attachmentError = describeError(err);
+                return;
+            }
+        }
+
+        if (!content && allPending.length === 0) return;
 
         dispatch('send', {
             content,
-            pending: pendingAttachments.length ? pendingAttachments : undefined,
+            pending: allPending.length ? allPending : undefined,
         });
         editorComponent?.clearEditor();
         currentDraft = '';
         pendingAttachments = [];
+        mobileSelection = { media: [], files: [] };
+        mobileAttachOpen = false;
+        mobileAttachTab = undefined;
+    }
+
+    function handleMobileAttachClose() {
+        mobileAttachOpen = false;
+        mobileAttachTab = undefined;
+    }
+
+    function handleMobileSelection(event: CustomEvent<{ media: GalleryMediaItem[]; files: File[] }>) {
+        mobileSelection = event.detail;
     }
 
     function handleEditorChange(event: CustomEvent<{ markdown: string }>) {
@@ -137,7 +187,7 @@
     }
 
     function handleEditorSubmit() {
-        handleSend();
+        void handleSend();
     }
 
     function handleFileSelect(event: Event) {
@@ -201,6 +251,15 @@
     // Sync initial draft when opened
     $: if (isOpen && editorComponent && initialDraft) {
         editorComponent.setEditorMarkdown(initialDraft);
+    }
+    let wasOpen = false;
+    $: if (isOpen !== wasOpen) {
+        wasOpen = isOpen;
+        if (!isOpen) {
+            mobileAttachOpen = false;
+            mobileAttachTab = undefined;
+            mobileSelection = { media: [], files: [] };
+        }
     }
     $: if (isOpen && initialPending.length > 0) {
         pendingAttachments = [...pendingAttachments, ...initialPending];
@@ -335,9 +394,37 @@
                     <div class="attachment-error">{attachmentError}</div>
                 {/if}
 
+                {#if !isEditMode && galleryAttachCapable && mobileAttachOpen}
+                    <MobileAttachmentPanel
+                        allowedPermissions={mobilePermissions}
+                        initialMedia={mobileSelection.media}
+                        initialFiles={mobileSelection.files}
+                        initialTab={mobileAttachTab}
+                        collapsible
+                        on:close={handleMobileAttachClose}
+                        on:selection={handleMobileSelection}
+                    />
+                {/if}
+
                 <div class="editor-toolbar">
                     <div class="toolbar-left">
                         {#if !isEditMode}
+                        {#if galleryAttachCapable}
+                            <button
+                                class="icon-btn attach-btn"
+                                on:click={() => {
+                                    mobileAttachTab = undefined;
+                                    mobileAttachOpen = !mobileAttachOpen;
+                                }}
+                                title={$_('message_input.attach_file')}
+                                aria-label={$_('message_input.attach_file')}
+                            >
+                                <Paperclip size={20} />
+                                {#if mobileSelectionCount > 0}
+                                    <span class="attach-badge">{mobileSelectionCount}</span>
+                                {/if}
+                            </button>
+                        {:else}
                         <input
                             type="file"
                             multiple
@@ -353,6 +440,7 @@
                         >
                             <Paperclip size={20} />
                         </button>
+                        {/if}
                         {/if}
                         
                         <div class="relative-wrapper">
@@ -400,7 +488,7 @@
                     <button
                         class="send-btn"
                         on:click={handleSend}
-                        disabled={isEditMode ? !currentDraft.trim() : (!currentDraft.trim() && pendingAttachments.length === 0)}
+                        disabled={isEditMode ? !currentDraft.trim() : (!currentDraft.trim() && pendingAttachments.length === 0 && mobileSelectionCount === 0)}
                         title={sendKeyHint}
                     >
                         <Send size={18} />
@@ -442,17 +530,22 @@
     .full-editor-overlay {
         width: 100%;
         height: 100%;
+        min-width: 0;
+        min-height: 0;
         display: flex;
         align-items: center;
         justify-content: center;
         padding: 0;
         box-sizing: border-box;
+        overflow: hidden;
     }
 
     .full-editor-container {
         width: 100%;
         height: 100%;
         max-width: 100%;
+        min-width: 0;
+        min-height: 0;
         background: var(--color-bg);
         border-radius: 0;
         display: flex;
@@ -532,6 +625,7 @@
         display: flex;
         flex-direction: column;
         background: var(--color-bg);
+        min-width: 0;
         min-height: 0;
     }
 
@@ -543,6 +637,7 @@
         border-top: 1px solid var(--color-border);
         background: var(--color-bg-elevated);
         gap: 12px;
+        min-width: 0;
     }
 
     .file-input {
@@ -558,6 +653,28 @@
     .toolbar-left {
         display: flex;
         gap: 4px;
+        min-width: 0;
+        flex-wrap: wrap;
+    }
+
+    .attach-btn {
+        position: relative;
+    }
+
+    .attach-badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 8px;
+        background: var(--color-accent);
+        color: var(--color-button-text);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 16px;
+        text-align: center;
     }
 
     .chat-pane {

@@ -23,6 +23,13 @@ lazy_static! {
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            #[cfg(target_os = "android")]
+            {
+                use tauri::Manager;
+                if let Ok(cache_dir) = app.path().app_cache_dir() {
+                    std::env::set_var("TMPDIR", cache_dir);
+                }
+            }
             app.handle().plugin(tauri_plugin_fs::init())?;
             app.handle().plugin(tauri_plugin_gallery::init())?;
             app.handle().plugin(tauri_plugin_keyboard::init())?;

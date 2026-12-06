@@ -1,10 +1,11 @@
 <script lang="ts">
     import { createEventDispatcher, type ComponentType } from 'svelte';
-    import { User, Palette, Settings as SettingsIcon, Bell, Keyboard, Terminal, Images, Shield } from 'lucide-svelte';
+    import { User, Palette, Languages, Settings as SettingsIcon, Bell, Keyboard, Terminal, Images, Shield } from 'lucide-svelte';
     import { t } from 'svelte-i18n';
     import Modal from '$lib/components/overlays/Modal.svelte';
     import ProfileSection from '$lib/components/forms/modals/settings/ProfileSection.svelte';
     import AppearanceSection from '$lib/components/forms/modals/settings/AppearanceSection.svelte';
+    import LanguagesSection from '$lib/components/forms/modals/settings/LanguagesSection.svelte';
     import HotkeysSection from '$lib/components/forms/modals/settings/HotkeysSection.svelte';
     import NotificationsSection from '$lib/components/forms/modals/settings/NotificationsSection.svelte';
     import PrivacySection from '$lib/components/forms/modals/settings/PrivacySection.svelte';
@@ -25,7 +26,7 @@
     export let open: boolean = false;
 
     // Types
-    type SettingsSection = 'profile' | 'appearance' | 'hotkeys' | 'notifications' | 'privacy' | 'media' | 'config' | 'developer';
+    type SettingsSection = 'profile' | 'appearance' | 'languages' | 'hotkeys' | 'notifications' | 'privacy' | 'media' | 'config' | 'developer';
     type NavItem = { id: SettingsSection; labelKey: string; icon: ComponentType };
 
     // Event dispatcher
@@ -35,6 +36,7 @@
     const navItems: NavItem[] = [
         { id: 'profile', labelKey: 'settings.nav.profile', icon: User },
         { id: 'appearance', labelKey: 'settings.nav.appearance', icon: Palette },
+        { id: 'languages', labelKey: 'settings.nav.languages', icon: Languages },
         { id: 'hotkeys', labelKey: 'settings.nav.hotkeys', icon: Keyboard },
         { id: 'notifications', labelKey: 'settings.nav.notifications', icon: Bell },
         { id: 'privacy', labelKey: 'settings.nav.privacy', icon: Shield },
@@ -129,6 +131,8 @@
                 <ProfileSection on:close={handleClose} />
             {:else if activeSection === 'appearance'}
                 <AppearanceSection />
+            {:else if activeSection === 'languages'}
+                <LanguagesSection />
             {:else if activeSection === 'hotkeys'}
                 <HotkeysSection />
             {:else if activeSection === 'notifications'}

@@ -1,5 +1,6 @@
 import { get, writable, derived, type Readable, type Writable } from 'svelte/store';
 import { config as configStore, saveConfigToStorage, resetConfig } from '$lib/config';
+import { applyActiveProfile } from '$lib/stores/servers';
 import { changeLocale } from '$lib/i18n';
 
 type Unwrap<T> = T extends Writable<infer U> ? U : never;
@@ -44,6 +45,7 @@ export function resetConfigDraft(): void {
 
 export function resetConfigDraftToDefaults(): void {
     resetConfig();
+    applyActiveProfile();
     configDraft.set(structuredClone(get(configStore)));
 }
 
