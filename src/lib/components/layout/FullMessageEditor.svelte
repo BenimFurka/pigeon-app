@@ -559,6 +559,7 @@
         flex-direction: column;
         border-right: 1px solid var(--color-border);
         min-width: 0;
+        min-height: 0;
         background: var(--color-bg-elevated);
     }
 
@@ -633,6 +634,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-shrink: 0;
         padding: 10px 16px;
         border-top: 1px solid var(--color-border);
         background: var(--color-bg-elevated);

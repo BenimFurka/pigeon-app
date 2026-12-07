@@ -23,6 +23,7 @@
     import { rememberSelectedChat } from '$lib/stores/chatNavigation';
     import { connectionStatus, connectionLabelKey } from '$lib/stores/connection';
     import SearchJumpBar from '$lib/components/layout/SearchJumpBar.svelte';
+    import GlobalAudioPlayer from '$lib/components/layout/GlobalAudioPlayer.svelte';
     import {
         leftPanelWidth,
         LEFT_PANEL_MIN,
@@ -48,6 +49,9 @@
     let mobileSearchInputComponent: SearchInput;
 
     let mobileSearchOpen = false;
+    $: if (isMobile && isVisible && $searchInput.trim() && !mobileSearchOpen) {
+        mobileSearchOpen = true;
+    }
     $: connDegraded = isMobile && $connectionStatus !== 'connected';
 
     // Computed values
@@ -82,22 +86,22 @@
     let lastResultsRef: unknown = null;
     $: if (searchView.results !== lastResultsRef) {
         lastResultsRef = searchView.results;
-        jumpIndex = searchMessages.length ? 0 : -1;
-        if (chatOnlyActive && selectedChatId != null && searchMessages.length) {
-            requestMessageJump(Number(selectedChatId), searchMessages[0].message.id);
-        }
+        // Don't pre-select/jump to the first result: the jump bar drives
+        // navigation explicitly, and an auto-highlight looks like a stale
+        // selection on phones.
+        jumpIndex = -1;
     }
-    $: if (jumpIndex >= searchMessages.length) jumpIndex = searchMessages.length ? 0 : -1;
+    $: if (searchMessages.length === 0 || jumpIndex >= searchMessages.length) jumpIndex = -1;
     $: activeJumpMessageId = jumpIndex >= 0 ? searchMessages[jumpIndex]?.message.id ?? null : null;
 
     $: showChatFilter = !isMobile && searchView.active && selectedChatId != null && selectedChatId > 0;
     $: showJumpBar = !isMobile && searchView.chatOnly && searchView.active && searchMessages.length > 0;
 
     function jumpToSearchResult(index: number) {
-        const item = searchMessages.at(index);
-        if (!item || selectedChatId == null) return;
-        jumpIndex = index;
-        requestMessageJump(Number(selectedChatId), item.message.id);
+        if (searchMessages.length === 0 || selectedChatId == null) return;
+        const normalized = ((index % searchMessages.length) + searchMessages.length) % searchMessages.length;
+        jumpIndex = normalized;
+        requestMessageJump(Number(selectedChatId), searchMessages[normalized].message.id);
     }
 
     let lastFocusRequest = 0;
@@ -270,6 +274,11 @@
             </div>
         {/if}
     </Bar>
+    {#if isMobile}
+        <div class="audio-player-sticky">
+            <GlobalAudioPlayer />
+        </div>
+    {/if}
     {#if showChatFilter}
         <div class="search-filter" role="tablist">
             <button
@@ -367,6 +376,13 @@
 
     .left-layout.mobile-visible {
         transform: translateX(0);
+    }
+
+    .audio-player-sticky {
+        position: sticky;
+        top: var(--bar-height, 56px);
+        z-index: 100;
+        flex-shrink: 0;
     }
 
     .search-header {

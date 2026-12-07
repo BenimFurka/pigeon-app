@@ -99,6 +99,7 @@
 <style>
     .gallery-cell {
         position: relative;
+        min-width: 0;
         border-radius: 8px;
         overflow: hidden;
         cursor: pointer;
@@ -124,6 +125,7 @@
 
     .thumb img {
         width: 100%;
+        max-width: 100%;
         height: 100%;
         object-fit: cover;
     }

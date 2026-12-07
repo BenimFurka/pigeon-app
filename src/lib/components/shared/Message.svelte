@@ -31,7 +31,7 @@
     import { supportsReadReceipts, isMessageRead } from '$lib/utils/readReceipts';
     import { requestJoinByInvite } from '$lib/stores/invitePrompt';
     import { requestProfileByUsername } from '$lib/stores/profilePrompt';
-    import { retryFailedMessage, discardFailedMessage } from '$lib/services/messageSender';
+    import { retryFailedMessage, discardFailedMessage, sendQueuedMessage } from '$lib/services/messageSender';
     import { saveMessageToSaved } from '$lib/queries/messages';
     import { Permission, hasPermission, canSendAny } from '$lib/utils/permissions';
     
@@ -44,6 +44,7 @@
     export let replyToMessage: Message | null = null;
     export let chatId: number | null = null;
     export let chatType: string | null = null;
+    export let pinnedMessageId: number | null = null;
     export let menuContext: string = 'main';
 
     // Event dispatcher
@@ -83,7 +84,20 @@
     $: showReadReceipts = supportsReadReceipts(chatType);
     $: readersWatermark = showReadReceipts && chatId != null ? $readReceipts[chatId] ?? null : null;
     $: isRead = isOwn && isMessageRead(message.id, readersWatermark);
-    $: statusIcon = !isOwn ? null : message.status === 'failed' ? 'failed' : message.status === 'sending' ? 'sending' : isRead ? 'read' : 'sent';
+    $: messageStatus = (message as any).status as string | undefined;
+    $: statusIcon = !isOwn
+        ? null
+        : messageStatus === 'failed'
+          ? 'failed'
+          : messageStatus === 'queued'
+            ? 'queued'
+            : messageStatus === 'sending'
+              ? 'sending'
+              : isRead
+                ? 'read'
+                : 'sent';
+    $: canRetrySend = isOwn && messageStatus === 'failed' && Boolean(message.clientId);
+    $: canSendQueued = isOwn && messageStatus === 'queued' && Boolean(message.clientId);
     $: sendError = statusIcon === 'failed' ? message.status_error ?? null : null;
     $: failedSendTitle = sendError
         ? `${$_('message.send_failed_retry')}: ${sendError}`
@@ -98,7 +112,7 @@
         : Boolean(myMembership && hasPermission(myMembership.permissions, Permission.PIN_MESSAGES));
     $: canReact = Boolean(myMembership && hasPermission(myMembership.permissions, Permission.ADD_REACTIONS));
     $: canSave = chatType !== ChatType.SAVED && chatId != null && chatId > 0 && message.id > 0;
-    $: isPinned = Boolean((message as any).pinned_message) || false;
+    $: isPinned = pinnedMessageId != null && pinnedMessageId === message.id;
     $: timeStr = formatMessageTime(message.created_at, $format);
     $: hasVisualMedia = hasMediaFiles(message.media || undefined);
     $: pollMedia = message.media?.find(m => m.type === 'Poll') as any;
@@ -277,7 +291,7 @@
 
     function handleDelete() {
         if (confirm($_('message.delete_confirm'))) {
-            if (message.status === 'failed' && message.clientId) {
+            if ((messageStatus === 'failed' || messageStatus === 'queued') && message.clientId) {
                 discardFailedMessage(message.clientId);
                 return;
             }
@@ -298,19 +312,29 @@
         }
     }
 
+    function handleSendNow() {
+        if (message.clientId) {
+            void sendQueuedMessage(message.clientId);
+        }
+    }
+
     function handleUnvote() {
         wsService.unvotePoll(message.id);
     }
 
     function handlePin() {
         if (chatId != null && message.id > 0) {
-            wsService.pinMessage(chatId, message.id);
+            void wsService.pinMessage(chatId, message.id).catch((error) =>
+                console.warn('[Message] Failed to pin', error)
+            );
         }
     }
 
     function handleUnpin() {
         if (chatId != null && message.id > 0) {
-            wsService.unpinMessage(chatId, message.id);
+            void wsService.unpinMessage(chatId, message.id).catch((error) =>
+                console.warn('[Message] Failed to unpin', error)
+            );
         }
     }
 
@@ -625,7 +649,9 @@
                                 </span>
                             {/if}
                             <span class="time">{timeStr}</span>
-                            {#if statusIcon === 'sending'}
+                            {#if statusIcon === 'queued'}
+                                <span class="status-icon" title={$_('message.queued')}><Clock size={14} /></span>
+                            {:else if statusIcon === 'sending'}
                                 <span class="status-icon" title={$_('message.sending')}><Clock infinite={true} size={14} /></span>
                             {:else if statusIcon === 'failed'}
                                 <button
@@ -682,7 +708,9 @@
                                 </span>
                             {/if}
                             <span class="time">{timeStr}</span>
-                            {#if statusIcon === 'sending'}
+                            {#if statusIcon === 'queued'}
+                                <span class="status-icon" title={$_('message.queued')}><Clock size={14} /></span>
+                            {:else if statusIcon === 'sending'}
                                 <span class="status-icon" title={$_('message.sending')}><Clock infinite={true} size={14} /></span>
                             {:else if statusIcon === 'failed'}
                                 <button
@@ -734,7 +762,11 @@
         existingReactions={messageReactions}
         {allowRevote}
         {hasVoted}
+        canRetry={canRetrySend}
+        canSendNow={canSendQueued}
         on:close={menuActions.closeMenu}
+        on:retry={() => { menuActions.closeMenu(); handleRetrySend(); }}
+        on:send_now={() => { menuActions.closeMenu(); handleSendNow(); }}
         on:reply={() => { menuActions.closeMenu(); handleReplyClick(); }}
         on:edit={() => { menuActions.closeMenu(); handleEdit(); }}
         on:copy={() => { menuActions.closeMenu(); handleCopy(); }}

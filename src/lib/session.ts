@@ -20,15 +20,17 @@ import { restoreActiveSession, clearSessionSnapshot, getActiveServerId } from '$
 import {
     addLocalMessage,
     confirmLocalMessage,
+    findLocalMessageByClientId,
+    localMessageIdFor,
     removeLocalMessage,
     removeLocalMessagesById,
     setLocalMessageStatus,
+    takeLocalMessageByClientId,
     clearLocalMessages,
 } from '$lib/pending-messages';
+import { adoptOwner, clearForActiveServer, confirmEntry, markFailed } from '$lib/outbound-queue';
 
 const TOKEN_REFRESH_INTERVAL = 30 * 60 * 1000;
-
-let optimisticIdCounter = 0;
 
 export class Session {
     private static instance: Session | undefined;
@@ -40,7 +42,7 @@ export class Session {
 
     private constructor() {}
 
-    private getCurrentUserId(): number | null {
+    getCurrentUserId(): number | null {
         const profileData = queryClient.getQueryData<Profile>(profileKeys.current());
         return profileData?.id || null;
     }
@@ -186,7 +188,7 @@ export class Session {
         loggedIn.set(true);
     }
 
-    private handleNewMessage(data: { message: ChatMessage }): void {
+    private handleNewMessage(data: { message: ChatMessage; client_id?: string }): void {
         const chatId = data.message.chat_id;
         const serverMsg = data.message as ChatMessage & { status?: string };
         const myId = this.getCurrentUserId();
@@ -201,29 +203,39 @@ export class Session {
         }
 
         const isMine = serverMsg.sender_id === myId;
+        let confirmed: ReturnType<typeof confirmLocalMessage> = null;
         if (isMine) {
+            const isCandidateStatus = (local: any) => local.status !== 'queued';
             const strictMatch = (local: any, server: ChatMessage) =>
+                isCandidateStatus(local) &&
                 local.sender_id === server.sender_id &&
                 (local.content || '') === (server.content || '') &&
                 (local.reply_to_message_id ?? null) === (server.reply_to_message_id ?? null) &&
                 this.mediaMatches(local.media, server.media);
             const looseMatch = (local: any, server: ChatMessage) =>
+                isCandidateStatus(local) &&
                 local.sender_id === server.sender_id &&
                 (local.content || '') === (server.content || '') &&
                 (local.reply_to_message_id ?? null) === (server.reply_to_message_id ?? null);
-            confirmLocalMessage(chatId, serverMsg, strictMatch) ||
-                confirmLocalMessage(chatId, serverMsg, looseMatch);
+
+            confirmed = data.client_id
+                ? takeLocalMessageByClientId(chatId, data.client_id)
+                : (confirmLocalMessage(chatId, serverMsg, strictMatch) ??
+                    confirmLocalMessage(chatId, serverMsg, looseMatch));
         }
 
+        const cached = queryClient.getQueryData<ChatMessage[]>(messageKeys.list(chatId)) ?? [];
+        const confirmedClientId = confirmed?.clientId;
+        const candidate = confirmedClientId
+            ? cached.find((m) => (m as any).clientId === confirmedClientId)
+            : this.findOptimisticCandidate(cached, serverMsg, myId);
+        const candidateClientId =
+            confirmedClientId ?? ((candidate as any)?.clientId as string | undefined);
+
         this.updateMessageList(chatId, (prev) => {
-            const isCandidate = (m: ChatMessage) =>
-                (m as any).status === 'sending' &&
-                m.sender_id === myId &&
-                (m.content || '') === (serverMsg.content || '') &&
-                (m.reply_to_message_id ?? null) === (serverMsg.reply_to_message_id ?? null);
-            const optimistic =
-                prev.find((m) => isCandidate(m) && this.mediaMatches((m as any).media, serverMsg.media)) ??
-                prev.find((m) => isCandidate(m));
+            const optimistic = candidateClientId
+                ? prev.find((m) => (m as any).clientId === candidateClientId)
+                : null;
             if (optimistic) {
                 const rest = prev.filter((m) => m !== optimistic);
                 const merged = { ...serverMsg, status: 'sent' as const };
@@ -235,10 +247,32 @@ export class Session {
                 (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
             );
         });
+
+        if (candidateClientId) {
+            confirmEntry(candidateClientId);
+        }
+
         this.updateChatListWithMessage(chatId, serverMsg);
         if (myId != null && serverMsg.sender_id !== myId) {
             this.showNotificationIfNeeded(chatId, serverMsg);
         }
+    }
+
+    private findOptimisticCandidate(
+        messages: ChatMessage[],
+        server: ChatMessage,
+        myId: number | null
+    ): ChatMessage | null {
+        if (myId == null) return null;
+        const candidates = messages.filter(
+            (m) =>
+                m.sender_id === myId &&
+                ['sending', 'failed'].includes((m as any).status) &&
+                (m.content || '') === (server.content || '') &&
+                (m.reply_to_message_id ?? null) === (server.reply_to_message_id ?? null)
+        );
+        if (candidates.length === 0) return null;
+        return candidates.find((m) => this.mediaMatches((m as any).media, server.media)) ?? candidates[0];
     }
 
     private mediaMatches(optimisticMedia: any[] | null | undefined, serverMedia: any[] | null | undefined): boolean {
@@ -306,8 +340,12 @@ export class Session {
         removeLocalMessagesById(data.chat_id, [data.message_id]);
         this.updateMessageList(data.chat_id, (prev) => prev.filter((m) => m.id !== data.message_id));
 
-       queryClient.setQueryData<Chat | undefined>(chatKeys.detail(data.chat_id), (prev) =>
+        queryClient.setQueryData<Chat | undefined>(chatKeys.detail(data.chat_id), (prev) =>
             prev?.pinned_message?.id === data.message_id ? { ...prev, pinned_message: null } : prev
+        );
+        queryClient.setQueryData<ChatMessage | null>(
+            [...chatKeys.detail(data.chat_id), 'pinned-message'],
+            (prev) => (prev?.id === data.message_id ? null : prev)
         );
         queryClient.setQueryData<ChatPreview[] | undefined>(chatKeys.previews(), (prev) =>
             prev?.map((c) =>
@@ -325,6 +363,7 @@ export class Session {
             if (!prev) return prev;
             return { ...prev, pinned_message: data.message };
         });
+        queryClient.setQueryData([...chatKeys.detail(data.chat_id), 'pinned-message'], data.message);
 
         queryClient.setQueryData<ChatPreview[] | undefined>(chatKeys.previews(), (prev) => {
             if (!prev) return prev;
@@ -341,6 +380,7 @@ export class Session {
             if (!prev) return prev;
             return { ...prev, pinned_message: null };
         });
+        queryClient.setQueryData([...chatKeys.detail(data.chat_id), 'pinned-message'], null);
 
         queryClient.setQueryData<ChatPreview[] | undefined>(chatKeys.previews(), (prev) => {
             if (!prev) return prev;
@@ -371,12 +411,21 @@ export class Session {
     }
 
     private handleAuthenticated(data: { user_id: number }): void {
+        adoptOwner(data.user_id);
         presence.setOnline(data.user_id);
         wsService.send({ type: 'get_online_list', data: {} });
     }
 
-    private handleError(data: { message: string; code?: string }): void {
+    private handleError(data: { message: string; code?: string; client_id?: string }): void {
         console.error('[Session] WebSocket error:', data.message);
+
+        if (data.client_id) {
+            const local = findLocalMessageByClientId(data.client_id);
+            if (local) {
+                this.setOptimisticStatus(local.chat_id, data.client_id, 'failed', data.message);
+            }
+            markFailed(data.client_id, data.message);
+        }
 
         if (data.code === 'auth.invalid_token' ||
             data.message.includes('Authentication failed') ||
@@ -743,6 +792,7 @@ export class Session {
         presence.clear();
         typing.clear();
         clearLocalMessages();
+        clearForActiveServer();
     }
 
     clearSession(): void {
@@ -753,6 +803,7 @@ export class Session {
         presence.clear();
         typing.clear();
         clearLocalMessages();
+        clearForActiveServer();
 
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
@@ -776,13 +827,18 @@ export class Session {
     addOptimisticMessage(
         chatId: number,
         content: string,
-        options?: { reply_to?: number; attachment_ids?: number[]; media?: any[] }
+        options?: {
+            reply_to?: number;
+            attachment_ids?: number[];
+            media?: any[];
+            status?: 'queued' | 'sending';
+        }
     ): string {
         const myId = this.getCurrentUserId();
         const tempId = `opt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         if (myId == null) return tempId;
         const optimistic: ChatMessage = {
-            id: -(++optimisticIdCounter),
+            id: localMessageIdFor(tempId),
             chat_id: chatId,
             sender_id: myId,
             reply_to_message_id: options?.reply_to ?? null,
@@ -792,7 +848,7 @@ export class Session {
             edited_at: null,
             attachments: options?.attachment_ids?.length ? [] : null,
             reactions: null,
-            status: 'sending',
+            status: options?.status ?? 'sending',
             clientId: tempId
         } as any;
         
@@ -811,16 +867,16 @@ export class Session {
     setOptimisticStatus(
         chatId: number,
         clientId: string,
-        status: 'sending' | 'failed',
+        status: 'queued' | 'sending' | 'failed',
         statusError?: string | null
     ): void {
         setLocalMessageStatus(chatId, clientId, status, statusError);
         this.updateMessageList(chatId, (prev) =>
-            prev.map((m) =>
-                (m as any).clientId === clientId
-                    ? { ...m, status, status_error: statusError ?? undefined }
-                    : m
-            )
+            prev.map((m) => {
+                if ((m as any).clientId !== clientId) return m;
+                const updated = { ...m, status, status_error: statusError ?? undefined };
+                return updated as unknown as ChatMessage;
+            })
         );
     }
 

@@ -223,6 +223,12 @@
     $: title = getMediaTitle(media);
     $: subtitle = getMediaSubtitle(media);
     $: isOwnMessage = message && currentUserId !== null ? message.sender_id === currentUserId : false;
+    let fullMediaLoaded = false;
+    let lastFullMediaSrc: string | null = null;
+    $: if (displayUrl !== lastFullMediaSrc) {
+        lastFullMediaSrc = displayUrl;
+        fullMediaLoaded = false;
+    }
 </script>
 
 <div
@@ -269,7 +275,7 @@
             on:click|stopPropagation={handleClick}
             on:keydown={handleItemKeydown}
         >
-            {#if thumbnailUrl && loadState !== 'loaded'}
+            {#if thumbnailUrl && !fullMediaLoaded}
                 <img
                     src={thumbnailUrl}
                     alt={title}
@@ -283,7 +289,9 @@
                     src={displayUrl}
                     alt={title}
                     class="full-image"
+                    class:overlay={Boolean(thumbnailUrl) && !fullMediaLoaded}
                     loading="lazy"
+                    on:load={() => (fullMediaLoaded = true)}
                 />
             {/if}
             
@@ -302,7 +310,7 @@
             on:click|stopPropagation={handleClick}
             on:keydown={handleItemKeydown}
         >
-            {#if thumbnailUrl && loadState !== 'loaded'}
+            {#if thumbnailUrl && !fullMediaLoaded}
                 <img
                     src={thumbnailUrl}
                     alt={title}
@@ -314,8 +322,10 @@
             {#if loadState === 'loaded'}
                 <video
                     class="video-preview"
+                    class:overlay={Boolean(thumbnailUrl) && !fullMediaLoaded}
                     preload="metadata"
                     aria-hidden="true"
+                    on:loadedmetadata={() => (fullMediaLoaded = true)}
                 >
                     <source src={displayUrl} type="video/mp4" />
                 </video>
@@ -476,7 +486,7 @@
             on:click|stopPropagation={handleClick}
             on:keydown={handleItemKeydown}
         >
-            {#if thumbnailUrl && loadState !== 'loaded'}
+            {#if thumbnailUrl && !fullMediaLoaded}
                 <img
                     src={thumbnailUrl}
                     alt={title}
@@ -490,7 +500,9 @@
                     src={displayUrl}
                     alt={title}
                     class="full-image"
+                    class:overlay={Boolean(thumbnailUrl) && !fullMediaLoaded}
                     loading="lazy"
+                    on:load={() => (fullMediaLoaded = true)}
                 />
             {/if}
             
@@ -700,6 +712,15 @@
         filter: none;
         transform: scale(1);
         transition: opacity 0.3s ease;
+    }
+
+    .media-thumbnail .full-image.overlay,
+    .media-thumbnail .video-preview.overlay {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
     }
 
     .spoiler-overlay {

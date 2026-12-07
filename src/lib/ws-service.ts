@@ -28,7 +28,8 @@ export class WebSocketService {
   private readonly baseReconnectDelay = 1000;
   private browserSocket: WebSocket | null = null;
   private isDisposed = false;
-  private isAuthenticated = false;
+  private authenticated = false;
+  private subscribedChats = new Set<number>();
   private outboundQueue: ClientMessage[] = [];
   private static readonly MAX_OUTBOUND_QUEUE = 200;
 
@@ -48,7 +49,7 @@ export class WebSocketService {
 
     this.token = token;
     this.isDisposed = false;
-    this.isAuthenticated = false;
+    this.authenticated = false;
     this.setStatus('connecting');
 
     const isTauri = await getIsTauriEnvironment();
@@ -137,7 +138,8 @@ export class WebSocketService {
 
   disconnect(): void {
     this.isDisposed = true;
-    this.isAuthenticated = false;
+    this.authenticated = false;
+    this.subscribedChats.clear();
     this.outboundQueue = [];
     this.clearReconnectTimer();
     this.disconnectBrowser();
@@ -162,8 +164,21 @@ export class WebSocketService {
     }
   }
 
+  async subscribeToChat(chatId: number): Promise<void> {
+    const id = Number(chatId);
+    if (!Number.isFinite(id) || id <= 0) return;
+    const isNew = !this.subscribedChats.has(id);
+    this.subscribedChats.add(id);
+    if (!isNew || !this.authenticated) return;
+    try {
+      await this.send({ type: 'subscribe', data: { chat_ids: [id] } });
+    } catch (error) {
+      console.warn('[WebSocket] Failed to subscribe to chat', id, error);
+    }
+  }
+
   private sendBrowser(message: ClientMessage): void {
-    if (this.browserSocket?.readyState === WebSocket.OPEN && this.isAuthenticated) {
+    if (this.browserSocket?.readyState === WebSocket.OPEN && this.authenticated) {
       this.browserSocket.send(JSON.stringify(message));
       return;
     }
@@ -211,11 +226,18 @@ export class WebSocketService {
     return this.status;
   }
 
+  isAuthenticated(): boolean {
+    return this.authenticated;
+  }
+
   private handleMessage(message: ServerMessage): void {
     if (message.type === 'authenticated') {
-      this.isAuthenticated = true;
+      this.authenticated = true;
       console.log('[WebSocket] Authentication successful');
       this.flushOutboundQueue();
+      for (const chatId of this.subscribedChats) {
+        void this.send({ type: 'subscribe', data: { chat_ids: [chatId] } }).catch(() => {});
+      }
     }
     const handlers = this.messageHandlers.get(message.type);
     if (!handlers) return;

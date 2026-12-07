@@ -55,16 +55,39 @@
 
     $: sendKeyBinding = $hotkeys.send_message;
 
-    function handleMessageKeydown(event: KeyboardEvent) {
-        if (event.isComposing) return;
-        const bindingHasModifiers = Boolean(
+    function bindingHasModifiers(): boolean {
+        return Boolean(
             sendKeyBinding.ctrl || sendKeyBinding.alt || sendKeyBinding.meta || sendKeyBinding.shift
         );
-        if (coarsePointer && !bindingHasModifiers) return;
+    }
+
+    function handleMessageKeydown(event: KeyboardEvent) {
+        if (event.isComposing) return;
+        if (coarsePointer && !bindingHasModifiers()) return;
         if (matchesHotkey(event, sendKeyBinding)) {
             event.preventDefault();
             handleSend();
         }
+    }
+
+    function isInteractiveTarget(target: EventTarget | null): boolean {
+        if (!(target instanceof HTMLElement)) return false;
+        return Boolean(
+            target.closest(
+                'button, a, input, select, textarea, [contenteditable="true"], [role="button"]'
+            )
+        );
+    }
+
+    function handleWindowKeydown(event: KeyboardEvent) {
+        if (!open || galleryOpen || event.defaultPrevented || event.isComposing) return;
+        if (event.target instanceof HTMLTextAreaElement) return;
+        if (isInteractiveTarget(event.target)) return;
+        if (pending.length === 0 && !messageContent.trim()) return;
+        if (coarsePointer && !bindingHasModifiers()) return;
+        if (!matchesHotkey(event, sendKeyBinding)) return;
+        event.preventDefault();
+        handleSend();
     }
 
     // DOM refs
@@ -277,6 +300,8 @@
         });
     }
 </script>
+
+<svelte:window on:keydown={handleWindowKeydown} />
 
 <Modal
     open={open}

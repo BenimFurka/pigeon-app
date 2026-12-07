@@ -283,9 +283,11 @@
         {/each}
     </div>
 
-    <p class:error={status?.kind === 'error'} class="lang-status" role="status">
-        {status?.text ?? ''}
-    </p>
+    {#if status?.text}
+        <p class:error={status.kind === 'error'} class="lang-status" role="status">
+            {status.text}
+        </p>
+    {/if}
 </section>
 
 <style lang="scss">

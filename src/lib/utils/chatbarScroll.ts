@@ -18,15 +18,18 @@ export function clampScrollTop(scrollTop: number, scrollHeight: number, clientHe
 }
 
 export function resolveHeightShift(input: ContainerHeightChange): number | null {
-    if (!input.ready || input.jumping || !input.anchoredToBottom) {
+    if (!input.ready || input.jumping) {
         return null;
     }
 
-    const delta = input.prevHeight - input.nextHeight;
-    if (Math.abs(delta) < MIN_HEIGHT_SHIFT_PX) {
+    if (Math.abs(input.prevHeight - input.nextHeight) < MIN_HEIGHT_SHIFT_PX) {
         return null;
     }
 
-    const next = clampScrollTop(input.scrollTop + delta, input.scrollHeight, input.clientHeight);
-    return next === input.scrollTop ? null : next;
+    if (!input.anchoredToBottom) {
+        return null;
+    }
+
+    const bottom = clampScrollTop(input.scrollHeight - input.clientHeight, input.scrollHeight, input.clientHeight);
+    return Math.abs(bottom - input.scrollTop) < MIN_HEIGHT_SHIFT_PX ? null : bottom;
 }

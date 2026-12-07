@@ -30,7 +30,7 @@
     let lastResultsRef: unknown = null;
     $: if (results !== lastResultsRef) {
         lastResultsRef = results;
-        activeIndex = results.length ? 0 : -1;
+        activeIndex = -1;
     }
 
     function selectMessage(index: number) {

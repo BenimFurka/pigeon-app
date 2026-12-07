@@ -1,6 +1,6 @@
 <script lang="ts">
     import { createEventDispatcher, onMount } from 'svelte';
-    import { Reply, Copy, Pencil, Trash2, RotateCcw, Plus, Pin, PinOff, BookmarkPlus } from 'lucide-svelte';
+    import { Reply, Copy, Pencil, Trash2, RotateCcw, Plus, Pin, PinOff, BookmarkPlus, Send } from 'lucide-svelte';
     import { _ } from 'svelte-i18n';
     import EmojiPicker from '$lib/components/media/EmojiPicker.svelte';
     import Popover from '$lib/components/overlays/Popover.svelte';
@@ -21,6 +21,8 @@
     export let existingReactions: any[] = [];
     export let allowRevote: boolean = false;
     export let hasVoted: boolean = false;
+    export let canRetry: boolean = false;
+    export let canSendNow: boolean = false;
 
     // Event dispatcher
     const dispatch = createEventDispatcher();
@@ -83,7 +85,7 @@
         }
     }
 
-    function onAction(type: 'reply' | 'edit' | 'copy' | 'delete' | 'unvote' | 'pin' | 'unpin' | 'save') {
+    function onAction(type: 'reply' | 'edit' | 'copy' | 'delete' | 'unvote' | 'pin' | 'unpin' | 'save' | 'retry' | 'send_now') {
         dispatch(type);
         dispatch('close');
     }
@@ -167,6 +169,18 @@
         <Copy size={16} class="icon" />
         <span>{$_('message_menu.copy')}</span>
     </button>
+    {#if canRetry}
+    <button class="item" on:click={() => onAction('retry')}>
+        <RotateCcw size={16} class="icon" />
+        <span>{$_('message_menu.retry')}</span>
+    </button>
+    {/if}
+    {#if canSendNow}
+    <button class="item" on:click={() => onAction('send_now')}>
+        <Send size={16} class="icon" />
+        <span>{$_('message_menu.send_now')}</span>
+    </button>
+    {/if}
     {#if canSave}
     <button class="item" on:click={() => onAction('save')}>
         <BookmarkPlus size={16} class="icon" />

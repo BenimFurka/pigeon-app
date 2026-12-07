@@ -12,6 +12,7 @@ export interface SendMessageMessage {
         content: string;
         reply_to?: number;
         media?: import('./models').OutboundMedia[];
+        client_id?: string;
     };
 }
 
@@ -101,6 +102,13 @@ export interface ViewMessageMessage {
     };
 }
 
+export interface SubscribeMessage {
+    type: 'subscribe';
+    data: {
+        chat_ids: number[];
+    };
+}
+
 export interface PingMessage {
     type: 'ping';
     data?: Record<string, never>;
@@ -125,6 +133,7 @@ export type ClientMessage =
     | PinMessageMessage
     | UnpinMessageMessage
     | ViewMessageMessage
+    | SubscribeMessage
     | PingMessage
     | GetOnlineListMessage;
 
@@ -145,6 +154,7 @@ export interface ErrorMessage {
     data: {
         message: string;
         code?: string;
+        client_id?: string;
     };
 }
 
@@ -152,6 +162,7 @@ export interface NewMessageMessage {
     type: 'new_message';
     data: {
         message: import('./models').Message;
+        client_id?: string;
     };
 }
 
