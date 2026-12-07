@@ -43,7 +43,7 @@
         const key = `${view.term}|${$searchTab}|${flatItems.length}`;
         if (key !== lastKey) {
             lastKey = key;
-            activeIndex = flatItems.length ? 0 : -1;
+            activeIndex = -1;
         }
     }
 

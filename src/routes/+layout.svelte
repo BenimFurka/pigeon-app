@@ -24,6 +24,7 @@
   import { profileKeys } from '$lib/queries/profile';
   import { avatarKeys } from '$lib/queries/avatar';
   import NewsModal from '$lib/components/forms/modals/NewsModal.svelte';
+  import { initializeOutboundQueue } from '$lib/services/messageSender';
   import { createUnreadTitleWatcher, totalUnreadCount } from '$lib/utils/documentTitle';
   import type { ChatPreview } from '$lib/types/models';
 
@@ -68,6 +69,8 @@
   }
 
   onMount(() => {
+    initializeOutboundQueue();
+
     let unsubAuth: (() => void) | undefined;
     let unsubConn: (() => void) | undefined;
     let cancelled = false as boolean;

@@ -15,6 +15,7 @@
     "gallery:allow-list-media",
     "gallery:allow-load-thumbnail",
     "gallery:allow-read-file",
+    "gallery:allow-save-to-downloads",
     "keyboard:allow-get-keyboard-height"
   ]
 }

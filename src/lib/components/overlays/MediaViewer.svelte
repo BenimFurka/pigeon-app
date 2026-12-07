@@ -9,10 +9,14 @@
     import {
         formatDuration,
         formatFileSize,
+        getMediaFileName,
         getMediaFileUrl,
+        getMediaMimeType,
         getMediaThumbnailUrl,
         getMediaTypeName
     } from '$lib/utils/media';
+    import { isAndroidTauri } from '$lib/utils/gallery';
+    import { saveMediaToDownloads } from '$lib/utils/download';
     import {
         ALBUM_SWIPE_MS,
         MIN_SCALE,
@@ -76,6 +80,10 @@
     let thumbs: string[] = [];
     let thumbsToken = 0;
     let filmstripElement: HTMLDivElement | null = null;
+    let downloadSaving = false;
+    let downloadNotice = '';
+    let downloadNoticeError = false;
+    let downloadNoticeTimer: ReturnType<typeof setTimeout> | undefined;
 
     let scale = MIN_SCALE;
     let offsetX = 0;
@@ -214,6 +222,7 @@
 
     onDestroy(() => {
         clearTimeout(controlsTimeout);
+        clearTimeout(downloadNoticeTimer);
         if (albumSwipeTimer !== undefined) clearTimeout(albumSwipeTimer);
         if (albumSwipeAnimTimer !== undefined) clearTimeout(albumSwipeAnimTimer);
     });
@@ -267,14 +276,53 @@
         dispatch('close');
     }
 
-    function handleDownload(event?: MouseEvent | KeyboardEvent | TouchEvent) {
+    function showDownloadNotice(text: string, isError: boolean) {
+        downloadNotice = text;
+        downloadNoticeError = isError;
+        clearTimeout(downloadNoticeTimer);
+        downloadNoticeTimer = setTimeout(() => {
+            downloadNotice = '';
+        }, 3000);
+    }
+
+    async function handleDownload(event?: MouseEvent | KeyboardEvent | TouchEvent) {
         if (event) {
             event.preventDefault();
             event.stopPropagation();
         }
 
-        if (!currentMedia) return;
-        window.open(fileUrl || toAbsoluteMediaUrl(getMediaFileUrl(currentMedia)), '_blank');
+        if (!currentMedia || downloadSaving) return;
+        const path = getMediaFileUrl(currentMedia);
+        const fallbackUrl = fileUrl || toAbsoluteMediaUrl(path);
+
+        if (isAndroidTauri()) {
+            downloadSaving = true;
+            try {
+                let source = fileUrl;
+                if (path && !source.startsWith('blob:')) {
+                    try {
+                        source = await resolveMediaUrl(path);
+                    } catch {
+                        source = fallbackUrl;
+                    }
+                }
+                if (!source) source = fallbackUrl;
+                await saveMediaToDownloads(
+                    source,
+                    getMediaFileName(currentMedia),
+                    getMediaMimeType(currentMedia) ?? 'application/octet-stream'
+                );
+                showDownloadNotice($_('media.saved_to_downloads'), false);
+            } catch (err) {
+                console.error('MediaViewer: failed to save media', err);
+                showDownloadNotice($_('media.download_failed'), true);
+            } finally {
+                downloadSaving = false;
+            }
+            return;
+        }
+
+        window.open(fallbackUrl, '_blank');
     }
 
     function handleStageClick(event: MouseEvent) {
@@ -996,12 +1044,18 @@
         <button
             class="control-button"
             on:click={handleDownload}
-            on:touchend={handleDownload}
             aria-label={$_('common.download')}
+            disabled={downloadSaving}
         >
             <Download size={24} />
         </button>
     </div>
+
+    {#if downloadNotice}
+        <div class="download-notice" class:error={downloadNoticeError} role="status">
+            {downloadNotice}
+        </div>
+    {/if}
 
     <div class="viewer-body">
         {#if hasAlbum}
@@ -1233,6 +1287,7 @@
 
 <style lang="scss">
     .media-viewer-backdrop {
+        position: relative;
         width: 100%;
         height: 100%;
         display: flex;
@@ -1254,6 +1309,24 @@
     .viewer-top.hidden {
         opacity: 0;
         pointer-events: none;
+    }
+
+    .download-notice {
+        position: absolute;
+        top: 72px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 30;
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: var(--scrim-strong);
+        color: var(--on-media-text);
+        font-size: 0.85rem;
+        pointer-events: none;
+    }
+
+    .download-notice.error {
+        color: var(--color-danger);
     }
 
     .viewer-info {

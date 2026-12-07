@@ -1,7 +1,6 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte';
     import { writable, derived } from 'svelte/store';
-    import { session } from '$lib/session';
     import Bar from "$lib/components/layout/Bar.svelte";
     import MessageList from "$lib/components/layout/MessageList.svelte";
     import ChatSearchListOverlay from "$lib/components/layout/ChatSearchListOverlay.svelte";
@@ -28,7 +27,6 @@
     import { Pin, X } from 'lucide-svelte';
     import { _, format } from 'svelte-i18n';
     import { renderMarkdownInline } from '$lib/utils/markdown';
-    import { toOutboundMediaList } from '$lib/utils/media';
     import ChatInfoModal from '$lib/components/forms/modals/ChatInfoModal.svelte';
     import ChatUnavailableModal from '$lib/components/forms/modals/ChatUnavailableModal.svelte';
     import InviteLinkModal from '$lib/components/forms/modals/InviteLinkModal.svelte';
@@ -73,6 +71,7 @@
     // State
     let chatQuery: CreateQueryResult<Chat, Error> | null = null;
     let chat: Chat | null = null;
+    let chatLoaded = false;
     let replyToMessage: import("$lib/types/models").Message | null = null;
     let rightLayoutElement: HTMLDivElement | undefined;
     let messageInputComponent: any = null;
@@ -259,10 +258,16 @@
         updateChatUnreadCount
     };
 
+    $: if (selectedChat?.id && selectedChat.id > 0) {
+        void wsService.subscribeToChat(Number(selectedChat.id));
+    }
+
     $: pinnedMessageQuery = (selectedChat?.id && selectedChat.id > 0)
         ? usePinnedMessage(selectedChat.id, { enabled: !!selectedChat })
         : null;
-    $: pinnedMessage = $pinnedMessageQuery?.data ?? chat?.pinned_message ?? null;
+    $: pinnedMessage = chatLoaded
+        ? (chat?.pinned_message ?? null)
+        : ($pinnedMessageQuery?.data ?? null);
     $: canUnpin = selectedChat?.chat_type === ChatType.DM
         ? Boolean(myMembership)
         : Boolean(myMembership && hasPermission(myMembership.permissions, Permission.PIN_MESSAGES));
@@ -270,7 +275,9 @@
 
     function handleUnpinClick() {
         if (selectedChat?.id && selectedChat.id > 0 && pinnedMessage) {
-            wsService.unpinMessage(Number(selectedChat.id), pinnedMessage.id);
+            void wsService
+                .unpinMessage(Number(selectedChat.id), pinnedMessage.id)
+                .catch((error) => console.warn('[RightLayout] Failed to unpin', error));
         }
     }
 
@@ -287,6 +294,7 @@
             chatQuery = query;
             // @ts-expect-error - TypeScript cannot correctly infer type of $chatQuery
             chat = $chatQuery?.data ?? null;
+            chatLoaded = true;
             if (chat && currentUser) {
                 const watermark = resolveReadersWatermark(chat.chat_type, currentUser.id, chat.members);
                 if (watermark != null) {
@@ -296,6 +304,7 @@
         } else {
             chatQuery = null;
             chat = null;
+            chatLoaded = false;
         }
     }
 
@@ -502,9 +511,11 @@
         if (messageInputComponent && messageInputComponent.handleSubmit) {
             messageInputComponent.handleSubmit(undefined, [pollMedia]);
         } else if (selectedChat && selectedChat.id > 0) {
-            wsService.send({
-                type: 'send_message',
-                data: { chat_id: selectedChat.id, content: '', media: toOutboundMediaList([pollMedia]) }
+            void sendMessageWithAttachments({
+                chatId: selectedChat.id,
+                content: '',
+                pending: [],
+                extraMedia: [pollMedia],
             });
         }
     }
@@ -543,23 +554,12 @@
             if (result.id) {
                 void deleteDraft(-Number(otherId));
                 dispatch('select', { chat: result });
-                if (pending && pending.length > 0) {
-                    await sendMessageWithAttachments({
-                        chatId: result.id,
-                        content: trimmed,
-                        pending,
-                        extraMedia: media?.length ? media : undefined,
-                    });
-                } else {
-                    await wsService.send({
-                        type: 'send_message',
-                        data: {
-                            chat_id: result.id,
-                            content: trimmed,
-                            ...(media?.length ? { media: toOutboundMediaList(media) } : {})
-                        }
-                    } as any);
-                }
+                await sendMessageWithAttachments({
+                    chatId: result.id,
+                    content: trimmed,
+                    pending: pending ?? [],
+                    extraMedia: media?.length ? media : undefined,
+                });
             }
         } catch (e) {
             console.error('Failed to create DM and send message', e);
@@ -841,33 +841,13 @@
             const draftKey = draftKeyFor(selectedChat);
 
             if (selectedChat && selectedChat.id > 0) {
-                if (pending && pending.length > 0) {
-                    try {
-                        await sendMessageWithAttachments({
-                            chatId: selectedChat.id,
-                            content,
-                            replyTo: replyToMessage?.id ?? undefined,
-                            pending,
-                            extraMedia: media?.length ? media : undefined,
-                        });
-                    } catch (err) {
-                        console.error('[RightLayout] Failed to send message with attachments:', err);
-                    }
-                } else {
-                    session.addOptimisticMessage(selectedChat.id, content, {
-                        reply_to: replyToMessage?.id ?? undefined,
-                        media: media?.length ? media : undefined,
-                    });
-
-                    const messageData = {
-                        chat_id: selectedChat.id,
-                        content,
-                        reply_to: replyToMessage?.id,
-                        ...(media?.length ? { media: toOutboundMediaList(media) } : {}),
-                    };
-
-                    wsService.send({ type: 'send_message', data: messageData });
-                }
+                await sendMessageWithAttachments({
+                    chatId: selectedChat.id,
+                    content,
+                    replyTo: replyToMessage?.id ?? undefined,
+                    pending: pending ?? [],
+                    extraMedia: media?.length ? media : undefined,
+                });
                 if (draftKey != null) void deleteDraft(draftKey);
                 fullEditorDraft = '';
             } else if (isEphemeralDm) {

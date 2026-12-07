@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { session } from '$lib/session';
     import { wsService } from '$lib/ws-service';
     import type { Message, MessageMedia, PendingAttachment, ChatMember, UploadedMedia, ChatPreview } from '$lib/types/models';
     import { createEventDispatcher, onDestroy } from 'svelte';
@@ -12,7 +11,7 @@
     import { _ } from 'svelte-i18n';
     import { config } from '$lib/config';
     import { toAbsoluteMediaUrl } from '$lib/media-cache';
-    import { createPendingAttachment, getMediaTypeName, toOutboundMediaList } from '$lib/utils/media';
+    import { createPendingAttachment, getMediaTypeName } from '$lib/utils/media';
     import { galleryMockEnabled, isAndroidTauri, readGalleryFile, type GalleryMediaItem } from '$lib/utils/gallery';
     import { sendMessageWithAttachments } from '$lib/services/messageSender';
     import { hotkeys } from '$lib/stores/hotkeys';
@@ -344,7 +343,9 @@
                 const jsonStr = content.substring('ws-custom:'.length).trim();
                 const customMessage = JSON.parse(jsonStr);
 
-                wsService.send(customMessage);
+                void wsService.send(customMessage).catch((error) =>
+                    console.warn('[MessageInput] Custom message not sent', error)
+                );
 
                 editorComponent.clearEditor();
                 currentMarkdown = '';
@@ -366,35 +367,16 @@
 
         if (isSending) return;
 
-        if (wsService.getStatus() !== 'connected') {
-            console.error('[MessageInput] WebSocket not connected, message not sent');
-            alert($_('message_input.send_failed_not_connected'));
-            return;
-        }
-
         const replyTo = replyToMessage?.id ?? undefined;
 
-        session.addOptimisticMessage(chatId, content, {
-            reply_to: replyTo,
-            media: media?.length ? media : undefined,
+        await sendMessageWithAttachments({
+            chatId,
+            content,
+            replyTo,
+            pending: [],
+            extraMedia: media?.length ? media : undefined,
         });
 
-        const messageData: any = {
-            chat_id: chatId,
-            content,
-            reply_to: replyToMessage?.id,
-        };
-
-        if (media?.length) messageData.media = toOutboundMediaList(media);
-
-        try {
-            await wsService.send({ type: 'send_message', data: messageData });
-        } catch (err) {
-            console.error('[MessageInput] Failed to send message:', err);
-            alert($_('message_input.send_failed_unknown'));
-            return;
-        }
-        
         editorComponent.clearEditor();
         currentMarkdown = '';
         dispatch('clearReply');
@@ -443,11 +425,6 @@
         }
 
         if (isSending) return;
-        if (wsService.getStatus() !== 'connected') {
-            console.error('[MessageInput] WebSocket not connected, attachments not sent');
-            alert($_('message_input.send_failed_not_connected'));
-            return;
-        }
 
         isSending = true;
         try {
@@ -472,12 +449,6 @@
     async function sendMobileSelection(content: string) {
         const { media, files } = mobileSelection;
         if ((!content && media.length === 0 && files.length === 0) || isSending) return;
-
-        if (chatId && wsService.getStatus() !== 'connected') {
-            console.error('[MessageInput] WebSocket not connected, attachments not sent');
-            alert($_('message_input.send_failed_not_connected'));
-            return;
-        }
 
         isSending = true;
         try {
@@ -630,10 +601,15 @@
     
     function sendTyping(isTyping: boolean) {
         if (!chatId) return;
-        wsService.send({
-            type: 'typing',
-            data: { chat_id: chatId, is_typing: isTyping }
-        });
+        void wsService
+            .send({
+                type: 'typing',
+                data: { chat_id: chatId, is_typing: isTyping }
+            })
+            .catch(() => {
+                // Typing is best-effort; an offline socket must not spam
+                // unhandled rejections.
+            });
     }
     
     function handleCancelReply() {

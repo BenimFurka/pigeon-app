@@ -691,6 +691,7 @@
                         groupPosition={groupPosition}
                         showSender={groupPosition === 'start' || groupPosition === 'single'}
                         replyToMessage={replyTo || null}
+                        pinnedMessageId={chatContext.chat?.pinned_message?.id ?? null}
                         chatId={chatId}
                         chatType={effectiveChatType}
                         menuContext={menuContext}

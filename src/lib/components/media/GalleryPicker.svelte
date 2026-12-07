@@ -321,6 +321,9 @@
         left: 0;
         right: 0;
         bottom: 0;
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
         max-height: 82vh;
         display: flex;
         flex-direction: column;
@@ -401,7 +404,7 @@
 
     .grid {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;
     }
 

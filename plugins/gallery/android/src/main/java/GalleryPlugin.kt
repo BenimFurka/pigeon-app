@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.ContentResolver
 import android.content.ContentUris
+import android.content.ContentValues
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -11,9 +12,11 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Size
+import java.io.File
 import androidx.core.content.ContextCompat
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
@@ -43,6 +46,13 @@ class ThumbnailArgs {
     var size: Int? = null
 }
 
+@InvokeArg
+class SaveToDownloadsArgs {
+    var path: String? = null
+    var fileName: String? = null
+    var mimeType: String? = null
+}
+
 @TauriPlugin(
     permissions = [
         Permission(
@@ -59,6 +69,10 @@ class ThumbnailArgs {
                 Manifest.permission.READ_EXTERNAL_STORAGE
             ],
             alias = "audio"
+        ),
+        Permission(
+            strings = [Manifest.permission.WRITE_EXTERNAL_STORAGE],
+            alias = "downloads"
         )
     ]
 )
@@ -92,7 +106,11 @@ class GalleryPlugin(private val activity: Activity) : Plugin(activity) {
     override fun getPermissionStates(): Map<String, PermissionState> {
         return mapOf(
             "media" to if (allGranted(mediaPermissions())) PermissionState.GRANTED else PermissionState.DENIED,
-            "audio" to if (allGranted(audioPermissions())) PermissionState.GRANTED else PermissionState.DENIED
+            "audio" to if (allGranted(audioPermissions())) PermissionState.GRANTED else PermissionState.DENIED,
+            "downloads" to if (
+                sdkInt() >= Build.VERSION_CODES.Q ||
+                allGranted(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE))
+            ) PermissionState.GRANTED else PermissionState.DENIED
         )
     }
 
@@ -150,6 +168,39 @@ class GalleryPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(result)
         } catch (e: Exception) {
             invoke.reject("Failed to load thumbnail", e)
+        }
+    }
+
+    @Command
+    fun saveToDownloads(invoke: Invoke) {
+        val args = invoke.parseArgs(SaveToDownloadsArgs::class.java)
+        val path = args.path
+        if (path.isNullOrEmpty()) {
+            invoke.reject("Missing path argument")
+            return
+        }
+        val source = File(path)
+        if (!source.exists()) {
+            invoke.reject("Source file not found")
+            return
+        }
+        val fileName = sanitizeFileName(args.fileName ?: source.name)
+        val mimeType = args.mimeType?.takeIf { it.isNotEmpty() } ?: "application/octet-stream"
+        try {
+            val uri = if (sdkInt() >= Build.VERSION_CODES.Q) {
+                saveToMediaStore(source, fileName, mimeType)
+            } else {
+                if (!allGranted(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE))) {
+                    invoke.reject("Storage permission not granted")
+                    return
+                }
+                saveToLegacyDownloads(source, fileName)
+            }
+            val result = JSObject()
+            result.put("uri", uri.toString())
+            invoke.resolve(result)
+        } catch (e: Exception) {
+            invoke.reject("Failed to save media: ${e.message}", e)
         }
     }
 
@@ -320,6 +371,59 @@ class GalleryPlugin(private val activity: Activity) : Plugin(activity) {
             }
         }
         return items
+    }
+
+    // endregion
+
+    // region downloads
+
+    private fun sanitizeFileName(name: String): String {
+        val cleaned = name.replace(Regex("[\\\\/:*?\"<>|]+"), "_").trim()
+        return cleaned.ifEmpty { "download" }
+    }
+
+    private fun saveToMediaStore(source: File, fileName: String, mimeType: String): Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val uri = resolver.insert(collection, values)
+            ?: throw IllegalStateException("Failed to create MediaStore entry")
+        try {
+            resolver.openOutputStream(uri)?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: throw IllegalStateException("Failed to open MediaStore output")
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+        return uri
+    }
+
+    private fun saveToLegacyDownloads(source: File, fileName: String): Uri {
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw IllegalStateException("Cannot create Downloads directory")
+        }
+        var target = File(dir, fileName)
+        if (target.exists()) {
+            val dot = fileName.lastIndexOf('.')
+            val base = if (dot > 0) fileName.substring(0, dot) else fileName
+            val ext = if (dot > 0) fileName.substring(dot) else ""
+            var index = 1
+            while (target.exists()) {
+                target = File(dir, "$base ($index)$ext")
+                index++
+            }
+        }
+        source.copyTo(target, overwrite = false)
+        return Uri.fromFile(target)
     }
 
     // endregion

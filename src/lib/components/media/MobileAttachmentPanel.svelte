@@ -374,9 +374,10 @@
 <style>
     .mobile-attach-panel {
         width: 100%;
-        height: 52vh;
-        max-height: 420px;
-        min-height: 220px;
+        max-width: 100%;
+        box-sizing: border-box;
+        height: min(52vh, 420px);
+        min-height: 0;
         display: flex;
         flex-direction: column;
         background: var(--color-bg-elevated);
@@ -384,7 +385,13 @@
         border-radius: 16px 16px 0 0;
         box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25);
         animation: panel-in 0.18s ease-out;
-        flex-shrink: 0;
+        flex: 0 1 auto;
+    }
+
+    @media (max-height: 620px) {
+        .mobile-attach-panel:not(.collapsed) {
+            height: 38vh;
+        }
     }
 
     @keyframes panel-in {
@@ -506,13 +513,14 @@
     .panel-body {
         flex: 1;
         overflow-y: auto;
+        overflow-x: hidden;
         padding: 4px 12px 12px;
         min-height: 0;
     }
 
     .grid {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;
     }
 
