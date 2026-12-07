@@ -13,7 +13,7 @@
     import { ChatType } from '$lib/types/models';
     import { wsService } from '$lib/ws-service';
     import { isMostlyVisible } from '$lib/utils/visibility';
-    import { resolveHeightShift } from '$lib/utils/chatbarScroll';
+    import { clampScrollTop, resolveHeightShift } from '$lib/utils/chatbarScroll';
     import { _, format } from 'svelte-i18n';
 
     import { apiErrorText } from '$lib/errors';    
@@ -36,6 +36,11 @@
     const PAGE_SIZE = 50;
     const SCROLL_TOP_THRESHOLD_PX = 120;
     const MARK_READ_THROTTLE_MS = 400;
+    const SCROLL_ASSIGN_EPSILON_PX = 1;
+    const NATIVE_SCROLL_ANCHORING =
+        typeof CSS !== 'undefined' &&
+        typeof CSS.supports === 'function' &&
+        CSS.supports('overflow-anchor', 'auto');
 
     // State
     let messageList: MessageType[] = [];
@@ -124,11 +129,11 @@
             floatingDate = null;
             lastScrollTopForDate = 0;
             const switchedFromChatId = chatId;
-            setTimeout(() => {
+            void tick().then(() => {
                 if (messagesContainer && chatId === switchedFromChatId) {
                     messagesContainer.scrollTop = messagesContainer.scrollHeight;
                 }
-            }, 0);
+            });
         }
 
         if (data !== messageList) {
@@ -168,7 +173,7 @@
                     });
                 }
 
-                if (!switchedChat && messagesContainer && prevScrollHeight > 0) {
+                if (!switchedChat && messagesContainer && prevScrollHeight > 0 && !NATIVE_SCROLL_ANCHORING) {
                     const container = messagesContainer;
                     requestAnimationFrame(() => {
                         const newScrollHeight = container.scrollHeight;
@@ -182,7 +187,7 @@
         }
 
         if (messageList.length > lastMessageCount && lastMessageCount > 0 && isUserAtBottom && !isJumping) {
-            setTimeout(() => scrollToBottom(), 0);
+            setTimeout(() => scrollToBottom('new messages'), 0);
         }
 
         lastMessageCount = messageList.length;
@@ -227,10 +232,15 @@
         return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
     }
 
-    function scrollToBottom() {
-        if (messagesContainer) {
-            messagesContainer.scrollTop = messagesContainer.scrollHeight;
-        }
+    function scrollToBottom(reason: string = 'manual') {
+        if (!messagesContainer) return;
+        const target = clampScrollTop(
+            messagesContainer.scrollHeight,
+            messagesContainer.scrollHeight,
+            messagesContainer.clientHeight
+        );
+        if (Math.abs(target - messagesContainer.scrollTop) < SCROLL_ASSIGN_EPSILON_PX) return;
+        messagesContainer.scrollTop = target;
     }
 
     function getFirstUnreadMessageId(): number | null {
@@ -251,11 +261,11 @@
                     const relativeTop = elementRect.top - containerRect.top + container.scrollTop;
                     container.scrollTop = relativeTop - 50;
                 } else {
-                    scrollToBottom();
+                    scrollToBottom('initial: unread not rendered');
                 }
             }, 50);
         } else {
-            scrollToBottom();
+            scrollToBottom('initial');
         }
     }
 
@@ -328,16 +338,23 @@
         }
     }
 
-    function oldestServerMessageId(): number | null {
-        for (let i = 0; i < messageList.length; i++) {
-            if (messageList[i].id > 0) return messageList[i].id;
+    function serverMessageIds(chatId: number): MessageType[] {
+        const cached = queryClient.getQueryData<MessageType[]>(messageKeys.list(chatId));
+        return cached && cached.length ? cached : messageList;
+    }
+
+    function oldestServerMessageId(chatId: number): number | null {
+        const messages = serverMessageIds(chatId);
+        for (let i = 0; i < messages.length; i++) {
+            if (messages[i].id > 0) return messages[i].id;
         }
         return null;
     }
 
-    function newestServerMessageId(): number | null {
-        for (let i = messageList.length - 1; i >= 0; i--) {
-            if (messageList[i].id > 0) return messageList[i].id;
+    function newestServerMessageId(chatId: number): number | null {
+        const messages = serverMessageIds(chatId);
+        for (let i = messages.length - 1; i >= 0; i--) {
+            if (messages[i].id > 0) return messages[i].id;
         }
         return null;
     }
@@ -349,7 +366,7 @@
         if (!hasMoreOlder) return;
         if (messageList.length === 0) return;
 
-        const oldestId = oldestServerMessageId();
+        const oldestId = oldestServerMessageId(chatId);
         if (oldestId == null) return;
 
         const targetChatId = chatId;
@@ -365,14 +382,22 @@
                 return mergeMessages(base, older);
             });
 
-            if (chatId === targetChatId) {
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- container may be gone after await
+            if (chatId === targetChatId && messagesContainer) {
                 if (older.length < PAGE_SIZE) {
                     hasMoreOlder = false;
                 }
                 await Promise.resolve();
                 const nextScrollHeight = messagesContainer.scrollHeight;
                 const delta = nextScrollHeight - prevScrollHeight;
-                messagesContainer.scrollTop = prevScrollTop + delta;
+                const targetScrollTop = clampScrollTop(
+                    prevScrollTop + delta,
+                    messagesContainer.scrollHeight,
+                    messagesContainer.clientHeight
+                );
+                const willAssign =
+                    Math.abs(targetScrollTop - messagesContainer.scrollTop) >= SCROLL_ASSIGN_EPSILON_PX;
+                if (willAssign) messagesContainer.scrollTop = targetScrollTop;
             }
         } finally {
             isLoadingOlder = false;
@@ -386,7 +411,7 @@
         if (!hasMoreNewer) return;
         if (messageList.length === 0) return;
 
-        const newestId = newestServerMessageId();
+        const newestId = newestServerMessageId(chatId);
         if (newestId == null) return;
 
         const targetChatId = chatId;
@@ -402,14 +427,22 @@
                 return mergeMessages(base, newer);
             });
 
-            if (chatId === targetChatId) {
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- container may be gone after await
+            if (chatId === targetChatId && messagesContainer) {
                 if (newer.length < PAGE_SIZE) {
                     hasMoreNewer = false;
                 }
                 await Promise.resolve();
                 const nextScrollHeight = messagesContainer.scrollHeight;
                 const delta = nextScrollHeight - prevScrollHeight;
-                messagesContainer.scrollTop = prevScrollTop + delta;
+                const targetScrollTop = clampScrollTop(
+                    prevScrollTop + delta,
+                    messagesContainer.scrollHeight,
+                    messagesContainer.clientHeight
+                );
+                const willAssign =
+                    Math.abs(targetScrollTop - messagesContainer.scrollTop) >= SCROLL_ASSIGN_EPSILON_PX;
+                if (willAssign) messagesContainer.scrollTop = targetScrollTop;
             }
         } finally {
             isLoadingNewer = false;
@@ -631,7 +664,9 @@
     }
 
     onMount(() => {
-        if (!messagesContainer || typeof ResizeObserver === 'undefined') return;
+        if (!messagesContainer || typeof ResizeObserver === 'undefined') {
+            return;
+        }
         observedHeight = null;
         const observer = new ResizeObserver(handleContainerResize);
         observer.observe(messagesContainer);
@@ -643,13 +678,13 @@
 </script>
 
 <div class="message-list-wrapper">
-    <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-    <div class="message-list" bind:this={messagesContainer} on:scroll={handleScroll} on:wheel|stopPropagation on:click={handleMessageListClick}>
     {#if isLoadingOlder}
-        <div class="empty-state">
-            <p>{$_('message_list.loading')}</p>
+        <div class="loading-older" aria-hidden="true">
+            <span>{$_('message_list.loading')}</span>
         </div>
     {/if}
+    <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+    <div class="message-list" bind:this={messagesContainer} on:scroll={handleScroll} on:wheel|stopPropagation on:click={handleMessageListClick}>
     {#if chatId === null}
         {@const emptyText = getEmptyStateText()}
         <div class="empty-state">
@@ -726,7 +761,7 @@
     {/if}
 
     {#if !isUserAtBottom && messageList.length > 0}
-        <button class="scroll-to-bottom-btn" on:click={scrollToBottom} title={$_('message_list.scroll_down')}>
+        <button class="scroll-to-bottom-btn" on:click={() => scrollToBottom('button')} title={$_('message_list.scroll_down')}>
             <ChevronDown size={20} />
         </button>
     {/if}
@@ -796,6 +831,24 @@
         height: 100%;
         opacity: 0.5;
         gap: 8px;
+    }
+    .loading-older {
+        position: absolute;
+        top: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 6;
+        pointer-events: none;
+    }
+
+    .loading-older span {
+        padding: 4px 12px;
+        border-radius: 12px;
+        background: var(--color-bg-elevated);
+        color: var(--color-text);
+        font-size: 0.85em;
+        opacity: 0.8;
+        box-shadow: 0 1px 3px var(--shadow-color);
     }
     
     .empty-state .hint {
