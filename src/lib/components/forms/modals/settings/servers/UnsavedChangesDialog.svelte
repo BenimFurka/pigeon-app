@@ -5,6 +5,11 @@
     import { t } from 'svelte-i18n';
 
     export let open: boolean = false;
+    export let showSave: boolean = true;
+    export let title: string | null = null;
+    export let hint: string | null = null;
+    export let discardLabel: string | null = null;
+    export let keepLabel: string | null = null;
 
     const dispatch = createEventDispatcher<{
         save: void;
@@ -15,22 +20,24 @@
 
 <Modal
     {open}
-    title={$t('settings.servers.unsavedTitle')}
+    title={title ?? $t('settings.servers.unsavedTitle')}
     maxWidth="420px"
     mobileFullscreen={false}
     on:close={() => dispatch('cancel')}
 >
-    <p class="unsaved-text">{$t('settings.servers.unsavedHint')}</p>
+    <p class="unsaved-text">{hint ?? $t('settings.servers.unsavedHint')}</p>
     <svelte:fragment slot="footer">
         <ModalActions wrap>
-            <button type="button" class="btn primary" on:click={() => dispatch('save')}>
-                {$t('settings.servers.save')}
-            </button>
+            {#if showSave}
+                <button type="button" class="btn primary" on:click={() => dispatch('save')}>
+                    {$t('settings.servers.save')}
+                </button>
+            {/if}
             <button type="button" class="btn text" on:click={() => dispatch('discard')}>
-                {$t('settings.servers.unsavedDiscard')}
+                {discardLabel ?? $t('settings.servers.unsavedDiscard')}
             </button>
             <button type="button" class="btn text" on:click={() => dispatch('cancel')}>
-                {$t('settings.servers.unsavedKeep')}
+                {keepLabel ?? $t('settings.servers.unsavedKeep')}
             </button>
         </ModalActions>
     </svelte:fragment>

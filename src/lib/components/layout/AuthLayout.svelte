@@ -1,8 +1,10 @@
 <script lang="ts">
+    import { onMount } from 'svelte';
     import Tabs from '$lib/components/navigation/tab/Tabs.svelte';
     import Form from '$lib/components/shared/Form.svelte';
     import ClickText from '$lib/components/navigation/ClickText.svelte';
     import SettingsModal from '$lib/components/forms/modals/SettingsModal.svelte';
+    import ServerUnavailableBanner from '$lib/components/layout/ServerUnavailableBanner.svelte';
     import { Settings } from 'lucide-svelte';
     import {
         login,
@@ -14,6 +16,12 @@
         authErrorKey,
         authErrorValues
     } from '$lib/stores/auth';
+    import { servers } from '$lib/stores/servers';
+    import {
+        serverProbeStatus,
+        probeActiveServer,
+        markServerUnreachable
+    } from '$lib/stores/serverHealth';
     import { writable } from 'svelte/store';
     import type { InputItem } from '$lib/types/components';
     import { _ } from 'svelte-i18n';
@@ -26,7 +34,10 @@
     // State
     let view = 'login';
     let showSettingsModal = false;
-    
+    let settingsInitialSection: 'config' | null = null;
+    let dismissedUnreachable = false;
+    let lastProbedServerId: string | null = null;
+
     // Form Data
     let loginData = {
         login: '',
@@ -162,13 +173,42 @@
 		view = newView;
 	}
 
-	function openSettings() {
+	function openSettings(section: 'config' | null = null) {
+		settingsInitialSection = section;
 		showSettingsModal = true;
 	}
 
 	function closeSettingsModal() {
         showSettingsModal = false;
+        settingsInitialSection = null;
+        dismissedUnreachable = false;
+        void probeActiveServer();
     }
+
+    $: activeProfile =
+        $servers.profiles.find((p) => p.id === $servers.activeId) ?? $servers.profiles.at(0) ?? null;
+    $: hasOtherServers = $servers.profiles.length > 1;
+    $: showServerUnavailable =
+        hasOtherServers && $serverProbeStatus === 'unreachable' && !dismissedUnreachable;
+
+    $: if (activeProfile && activeProfile.id !== lastProbedServerId) {
+        lastProbedServerId = activeProfile.id;
+        dismissedUnreachable = false;
+        void probeActiveServer();
+    }
+
+    $: if ($authErrorKey === 'network.unavailable') {
+        dismissedUnreachable = false;
+        markServerUnreachable();
+    }
+
+    onMount(() => {
+        const handleOnline = () => {
+            void probeActiveServer();
+        };
+        window.addEventListener('online', handleOnline);
+        return () => window.removeEventListener('online', handleOnline);
+    });
 
     function updateFormData(formData: FormData, dataStore: any) {
         for (const key in dataStore) {
@@ -259,12 +299,19 @@
 		{/if}
 	</div>
 
-<button class="floating-settings-btn" on:click={openSettings}>
+<button class="floating-settings-btn" on:click={() => openSettings()}>
 	<Settings size={20} />
 </button>
 
+<ServerUnavailableBanner
+	visible={showServerUnavailable}
+	onOpenSettings={() => openSettings('config')}
+	onDismiss={() => (dismissedUnreachable = true)}
+/>
+
 <SettingsModal
 	open={showSettingsModal}
+	initialSection={settingsInitialSection}
 	on:close={closeSettingsModal}
 />
 

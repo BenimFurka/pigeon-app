@@ -20,6 +20,7 @@
     title={$_('chat_unavailable.title')}
     showBack={false}
     maxWidth="400px"
+    mobileFullscreen={false}
     on:close={handleClose}
 >
     <p class="hint">{$_('chat_unavailable.hint')}</p>

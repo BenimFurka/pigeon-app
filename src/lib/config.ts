@@ -77,7 +77,7 @@ const primary = envServers[0] ?? {
 
 const instance = createClientConfig(
 	{ secure: primary.secure, host: primary.host, port: primary.port },
-	{ version: '1.9.0' }
+	{ version: '1.8.1' }
 );
 registerClientConfig(instance);
 

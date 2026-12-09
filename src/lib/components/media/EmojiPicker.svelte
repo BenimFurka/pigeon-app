@@ -10,6 +10,7 @@
     export let isMobile: boolean = false;
     export let triggerButton: HTMLButtonElement | null = null;
     export let asPopover: boolean = true;
+    export let inline: boolean = false;
 
     const dispatch = createEventDispatcher<{
         close: void;
@@ -111,7 +112,7 @@
 
     function select(emoji: string) {
         dispatch('select', { emoji });
-        dispatch('close');
+        if (!inline) dispatch('close');
     }
 
     function close() {
@@ -120,7 +121,7 @@
 </script>
 
 {#if open}
-{#if asPopover}
+{#if asPopover && !inline}
     <Popover
         {open}
         trigger={triggerButton}
@@ -179,6 +180,7 @@
     <div
         class="emoji-picker"
         class:mobile={isMobile}
+        class:inline
         data-emoji-picker
         aria-label={$_('emoji_picker.title')}
     >
@@ -192,9 +194,11 @@
                     bind:value={search}
                 />
             </div>
+            {#if !inline}
             <button type="button" class="close-btn" on:click={close} aria-label={$_('common.close')}>
                 <X size={16} />
             </button>
+            {/if}
         </div>
 
         {#if !search.trim()}
@@ -240,6 +244,20 @@
 
     .emoji-picker.mobile {
         width: min(360px, calc(100vw - 16px));
+    }
+
+    .emoji-picker.inline {
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        max-height: none;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .emoji-picker.inline .search-input {
+        font-size: 16px;
     }
 
     .picker-header {

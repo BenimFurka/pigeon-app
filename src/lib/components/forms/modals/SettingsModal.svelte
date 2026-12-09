@@ -12,6 +12,7 @@
     import DeveloperSection from '$lib/components/forms/modals/settings/DeveloperSection.svelte';
     import MediaSection from '$lib/components/forms/modals/settings/MediaSection.svelte';
     import ConfigSection from '$lib/components/forms/modals/settings/ConfigSection.svelte';
+    import UnsavedChangesDialog from '$lib/components/forms/modals/settings/servers/UnsavedChangesDialog.svelte';
     import { loggedIn } from '$lib/stores/auth';
     import {
         configDraft,
@@ -21,9 +22,11 @@
         commitConfigDraft,
     } from '$lib/stores/configDraft';
     import { apiErrorText } from '$lib/errors';
+    import { noticePop } from '$lib/transitions/overlay';
 
     // Props
     export let open: boolean = false;
+    export let initialSection: SettingsSection | null = null;
 
     // Types
     type SettingsSection = 'profile' | 'appearance' | 'languages' | 'hotkeys' | 'notifications' | 'privacy' | 'media' | 'config' | 'developer';
@@ -45,12 +48,12 @@
         { id: 'config', labelKey: 'settings.nav.config', icon: SettingsIcon },
     ];
 
-    const CONFIG_SECTIONS: SettingsSection[] = ['config', 'notifications', 'developer'];
-
     // State
     let activeSection: SettingsSection = 'profile';
     let isSaving = false;
     let saveError: string | null = null;
+    let confirmDiscard = false;
+    let wasOpen = false;
     const coarsePointer = typeof window !== 'undefined'
         && typeof window.matchMedia === 'function'
         && window.matchMedia('(pointer: coarse)').matches;
@@ -61,16 +64,34 @@
             && (item.id !== 'hotkeys' || !coarsePointer)
             && (item.id !== 'media' || !coarsePointer)
     );
-    $: showSavePrompt = $isConfigDraftDirty && CONFIG_SECTIONS.includes(activeSection);
+    $: showSavePrompt = $isConfigDraftDirty;
 
-    $: if (open) {
-        resetConfigDraft();
-        saveError = null;
-        activeSection = $loggedIn ? 'profile' : 'appearance';
+    $: if (open !== wasOpen) {
+        wasOpen = open;
+        if (open) {
+            resetConfigDraft();
+            saveError = null;
+            activeSection = initialSection ?? ($loggedIn ? 'profile' : 'appearance');
+        }
     }
+    $: if (!open) confirmDiscard = false;
 
     // Event handlers
     function handleClose() {
+        if ($isConfigDraftDirty) {
+            confirmDiscard = true;
+            return;
+        }
+        dispatch('close');
+    }
+
+    export function requestClose() {
+        handleClose();
+    }
+
+    function handleDiscardAndClose() {
+        confirmDiscard = false;
+        resetConfigDraft();
         dispatch('close');
     }
 
@@ -150,7 +171,7 @@
     </div>
 
     {#if showSavePrompt}
-        <div class="settings-save-prompt">
+        <div class="settings-save-prompt" transition:noticePop>
             <div class="settings-prompt-text">{$t('settings.config.savePrompt')}</div>
             <button
                 class="btn primary"
@@ -169,6 +190,17 @@
         {/if}
     {/if}
 </Modal>
+
+<UnsavedChangesDialog
+    open={confirmDiscard}
+    showSave={false}
+    title={$t('settings.config.unsavedTitle')}
+    hint={$t('settings.config.unsavedHint')}
+    discardLabel={$t('settings.config.unsavedDiscard')}
+    keepLabel={$t('settings.config.unsavedKeep')}
+    on:discard={handleDiscardAndClose}
+    on:cancel={() => (confirmDiscard = false)}
+/>
 
 <style lang="scss">
     .settings-modal {
@@ -217,11 +249,43 @@
         padding-right: 8px;
     }
 
+    @media (min-width: 641px) {
+        .settings-modal {
+            height: 100%;
+            min-height: 0;
+        }
+
+        .settings-nav {
+            min-height: 0;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: var(--scrollbar-thumb) transparent;
+        }
+
+        .settings-nav::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .settings-nav::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .settings-nav::-webkit-scrollbar-thumb {
+            background: var(--scrollbar-thumb);
+            border-radius: 3px;
+        }
+
+        .settings-content {
+            min-height: 0;
+        }
+    }
+
     .settings-save-prompt {
         position: fixed;
         bottom: 20px;
-        left: 50%;
-        transform: translateX(-50%);
+        left: 20px;
+        right: 20px;
+        margin-inline: auto;
         background-image:
             linear-gradient(var(--surface-glass), var(--surface-glass)),
             linear-gradient(var(--color-bg-elevated), var(--color-bg-elevated));
@@ -234,7 +298,6 @@
         align-items: center;
         justify-content: space-between;
         max-width: 500px;
-        width: calc(100vw - 40px);
     }
 
     .settings-prompt-text {

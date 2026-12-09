@@ -1,6 +1,6 @@
 [package]
 name = "pigeon-app"
-version = "1.8.0"
+version = "1.8.1"
 description = "Fast and secure messenger for communication"
 authors = ["BenimFurka"]
 license = "GPL-v3.0"
