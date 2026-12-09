@@ -27,6 +27,25 @@ export interface OverlayPopParams {
     duration?: number;
 }
 
+export interface NoticePopParams {
+    duration?: number;
+    distance?: number;
+}
+
+export function noticePop(
+    node: Element,
+    { duration = 180, distance = 8 }: NoticePopParams = {}
+): TransitionConfig {
+    return {
+        duration: prefersReducedMotion() ? 0 : duration,
+        easing: cubicOut,
+        css: (t) => {
+            const p = 1 - t;
+            return `opacity: ${t}; transform: translateY(${distance * p}px) scale(${1 - 0.02 * p});`;
+        },
+    };
+}
+
 function prefersReducedMotion(): boolean {
     return (
         typeof window !== 'undefined' &&

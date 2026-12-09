@@ -32,6 +32,7 @@
     let swipeDeltaX = 0;
 
     let showSettingsModal = false;
+    let settingsModal: SettingsModal | undefined;
 
     let isJoinByInviteOpen = false;
     let joinInviteCode = '';
@@ -84,7 +85,11 @@
 
             if (matchesHotkey(event, $hotkeys.toggle_settings)) {
                 event.preventDefault();
-                showSettingsModal = !showSettingsModal;
+                if (showSettingsModal) {
+                    settingsModal?.requestClose();
+                } else {
+                    showSettingsModal = true;
+                }
                 return;
             }
 
@@ -264,6 +269,7 @@
 {/if}
 
 <SettingsModal
+  bind:this={settingsModal}
   open={showSettingsModal}
   on:close={closeSettingsModal}
 />

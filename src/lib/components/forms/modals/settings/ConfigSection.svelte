@@ -1,6 +1,6 @@
 <script lang="ts">
     import { createEventDispatcher } from 'svelte';
-    import { Globe, Wifi, Settings as SettingsIcon, Server, Plus, ChevronRight } from 'lucide-svelte';
+    import { Globe, Wifi, Settings as SettingsIcon, Server, Plus, Pencil } from 'lucide-svelte';
     import { t } from 'svelte-i18n';
     import {
         configDraft,
@@ -100,7 +100,10 @@
                     </div>
 
                     {#each $servers.profiles as profile (profile.id)}
-                        <div class="settings-row server-item">
+                        <div
+                            class="settings-row server-item"
+                            class:server-item-active={$servers.activeId === profile.id}
+                        >
                             <button
                                 type="button"
                                 class="server-main"
@@ -119,12 +122,12 @@
                             </button>
                             <button
                                 type="button"
-                                class="btn icon server-manage"
+                                class="btn icon server-edit"
                                 title={$t('settings.servers.manage')}
                                 aria-label={$t('settings.servers.manage')}
                                 on:click={() => openDetail(profile)}
                             >
-                                <ChevronRight size={16} />
+                                <Pencil size={16} />
                             </button>
                         </div>
                     {/each}
@@ -218,8 +221,27 @@
     }
 
     .server-item {
-        padding-left: 8px;
-        padding-right: 8px;
+        padding: 6px 8px;
+        margin: 2px 4px;
+    }
+
+    .server-item.server-item-active {
+        background: var(--color-accent-soft);
+        border-radius: var(--radius-sm);
+    }
+
+    .server-item.server-item-active:not(:last-child) {
+        border-bottom-color: transparent;
+    }
+
+    .server-edit {
+        border-radius: var(--radius-sm);
+        transition: background-color var(--transition-fast), color var(--transition-fast);
+    }
+
+    .server-edit:hover {
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
     }
 
     .server-main {
@@ -266,6 +288,8 @@
 
     .server-add-row {
         gap: 10px;
+        padding: 8px;
+        margin: 0 4px 2px;
     }
 
     .server-add-text {

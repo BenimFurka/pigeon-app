@@ -114,6 +114,31 @@
     export function removeTableRowAtCursor() { if (view) removeTableRow(view); }
     export function addTableColumnAtCursor() { if (view) addTableColumn(view); }
     export function removeTableColumnAtCursor() { if (view) removeTableColumn(view); }
+    export function blurEditor() {
+        if (!view) return;
+        const { from, to } = view.state.selection.main;
+        savedSelection = { anchor: from, head: to };
+        view.contentDOM.blur();
+    }
+
+    export function insertTextAtCursor(text: string) {
+        if (!view) return;
+        let sel: SavedSelection;
+        if (view.hasFocus) {
+            const s = view.state.selection.main;
+            sel = { anchor: s.from, head: s.to };
+        } else {
+            sel = getRestorableSelection();
+        }
+        const from = Math.min(sel.anchor, sel.head);
+        const to = Math.max(sel.anchor, sel.head);
+        view.dispatch({
+            changes: { from, to, insert: text },
+            selection: { anchor: from + text.length, head: from + text.length }
+        });
+        savedSelection = { anchor: from + text.length, head: from + text.length };
+    }
+
     export function insertSpoiler() { insertMarkdownSyntax('||', '||'); }
     export function insertUnderline() { insertMarkdownSyntax('++', '++'); }
 

@@ -14,9 +14,10 @@
     import Modal from '$lib/components/overlays/Modal.svelte';
     import EmojiPicker from '$lib/components/media/EmojiPicker.svelte';
     import GifPicker from '$lib/components/media/GifPicker.svelte';
+    import ComposerToolsPanel from '$lib/components/media/ComposerToolsPanel.svelte';
     import MobileAttachmentPanel from '$lib/components/media/MobileAttachmentPanel.svelte';
     import { isAndroidTauri, galleryMockEnabled, readGalleryFile, type GalleryMediaItem } from '$lib/utils/gallery';
-    import { ALL_PERMISSIONS } from '$lib/utils/permissions';
+    import { ALL_PERMISSIONS, Permission, hasPermission } from '$lib/utils/permissions';
     import { describeError } from '$lib/errors';
 
     import { _, format } from 'svelte-i18n';
@@ -49,6 +50,8 @@
     // Modal states
     let emojiPickerOpen = false;
     let gifDropdownOpen = false;
+    let mobileToolsOpen = false;
+    let mobileToolsTab: 'emoji' | 'gif' = 'emoji';
     let emojiButtonRef: HTMLButtonElement;
     let gifButtonRef: HTMLButtonElement;
     let fileInput: HTMLInputElement;
@@ -63,6 +66,9 @@
     $: galleryAttachCapable = Boolean(chatContext?.isMobile) && (isAndroidTauri() || galleryMockEnabled());
     $: mobileSelectionCount = mobileSelection.media.length + mobileSelection.files.length;
     $: mobilePermissions = chatContext?.myMembership?.permissions ?? ALL_PERMISSIONS;
+    $: isMobileFME = Boolean(chatContext?.isMobile);
+    $: canSendGifsFME = hasPermission(mobilePermissions, Permission.SEND_GIFS);
+    $: if (!isMobileFME && mobileToolsOpen) mobileToolsOpen = false;
     $: sendKeyBinding = $hotkeys.send_message_full_editor;
     $: sendKeyHint = formatSendKeyHint(sendKeyBinding);
     $: placeholderText = chatContext?.isMobile
@@ -221,6 +227,7 @@
 
     async function handleGifSelected(event: CustomEvent<{ gif: GifItem }>) {
         gifDropdownOpen = false;
+        mobileToolsOpen = false;
         const { gif } = event.detail;
         try {
             const attachment = await createPendingAttachmentFromUrl(
@@ -248,6 +255,25 @@
         editorComponent?.focusEditor();
     }
 
+    function toggleMobileTools() {
+        if (mobileToolsOpen) {
+            mobileToolsOpen = false;
+            return;
+        }
+        mobileAttachOpen = false;
+        mobileToolsOpen = true;
+        editorComponent?.blurEditor();
+    }
+
+    function handleMobileToolsEmojiSelect(event: CustomEvent<{ emoji: string }>) {
+        editorComponent?.insertTextAtCursor(event.detail.emoji);
+    }
+
+    function handleMobileToolsGifSelected(event: CustomEvent<{ gif: GifItem }>) {
+        mobileToolsOpen = false;
+        void handleGifSelected(event);
+    }
+
     // Sync initial draft when opened
     $: if (isOpen && editorComponent && initialDraft) {
         editorComponent.setEditorMarkdown(initialDraft);
@@ -257,6 +283,7 @@
         wasOpen = isOpen;
         if (!isOpen) {
             mobileAttachOpen = false;
+            mobileToolsOpen = false;
             mobileAttachTab = undefined;
             mobileSelection = { media: [], files: [] };
         }
@@ -370,7 +397,7 @@
                     -->
                 </div>
 
-                <div class="editor-workspace">
+                <div class="editor-workspace" on:focusin={() => (mobileToolsOpen = false)}>
                     <CodeMirrorEditor
                         hotkeyAction="send_message_full_editor"
                         bind:this={editorComponent}
@@ -414,6 +441,7 @@
                                 class="icon-btn attach-btn"
                                 on:click={() => {
                                     mobileAttachTab = undefined;
+                                    mobileToolsOpen = false;
                                     mobileAttachOpen = !mobileAttachOpen;
                                 }}
                                 title={$_('message_input.attach_file')}
@@ -443,6 +471,18 @@
                         {/if}
                         {/if}
                         
+                        {#if isMobileFME}
+                        <button
+                            class="icon-btn"
+                            class:active-tool={mobileToolsOpen}
+                            on:click={toggleMobileTools}
+                            aria-expanded={mobileToolsOpen}
+                            title={$_('message_input.select_emoji')}
+                            aria-label={$_('message_input.select_emoji')}
+                        >
+                            <Smile size={20} />
+                        </button>
+                        {:else}
                         <div class="relative-wrapper">
                             <button 
                                 class="icon-btn" 
@@ -474,7 +514,6 @@
                             {#if chatId}
                                 <GifPicker
                                     open={gifDropdownOpen}
-                                    isMobile={chatContext?.isMobile ?? false}
                                     triggerButton={gifButtonRef}
                                     mode="attach"
                                     on:close={() => gifDropdownOpen = false}
@@ -482,6 +521,7 @@
                                 />
                             {/if}
                         </div>
+                        {/if}
                         {/if}
                     </div>
 
@@ -495,6 +535,17 @@
                         <span>{isEditMode ? $_('full_editor.save') : $_('full_editor.send')}</span>
                     </button>
                 </div>
+
+                {#if isMobileFME && mobileToolsOpen}
+                    <ComposerToolsPanel
+                        bind:activeTab={mobileToolsTab}
+                        canSendGifs={canSendGifsFME}
+                        gifEnabled={chatId != null && !isEditMode}
+                        mode="attach"
+                        on:emojiSelect={handleMobileToolsEmojiSelect}
+                        on:gifSelected={handleMobileToolsGifSelected}
+                    />
+                {/if}
             </div>
 
             <div class="chat-pane">
@@ -716,6 +767,11 @@
 
     .icon-btn:hover {
         background: var(--color-bg);
+        opacity: 1;
+    }
+
+    .icon-btn.active-tool {
+        color: var(--color-accent);
         opacity: 1;
     }
 

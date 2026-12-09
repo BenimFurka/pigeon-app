@@ -125,6 +125,8 @@
       "modOledHint": "Чисто чёрный фон для OLED-экранов",
       "modDimHint": "Мягкие цвета, легче для глаз",
       "modContrastHint": "Более сильный контраст для читаемости",
+      "previewOwn": "Выглядит отлично!",
+      "previewOther": "Смотри новую тему",
       "themes": {
         "title": "Темы",
         "bundledTitle": "Встроенные",
@@ -268,7 +270,11 @@
       "version": "Версия",
       "reset": "Сбросить",
       "configUnavailable": "Конфигурация недоступна.",
-      "saveError": "Не удалось сохранить конфигурацию"
+      "saveError": "Не удалось сохранить конфигурацию",
+      "unsavedTitle": "Несохранённые изменения",
+      "unsavedHint": "Закрыть настройки без сохранения изменений?",
+      "unsavedDiscard": "Не сохранять",
+      "unsavedKeep": "Продолжить редактирование"
     },
     "servers": {
       "title": "Серверы",
@@ -337,6 +343,9 @@
     "back_to_login": "Назад ко входу",
     "forgot_password": "Забыли пароль?",
     "check_spam": "Проверьте папку «Спам»",
+    "server_unavailable": "Сервер недоступен",
+    "server_unavailable_hint": "Проверьте подключение или смените сервер в настройках",
+    "server_unavailable_action": "Настройки",
     "placeholders": {
       "login": "Email или имя пользователя",
       "password": "••••••••",

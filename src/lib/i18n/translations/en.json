@@ -125,6 +125,8 @@
       "modOledHint": "Pure black background for OLED screens",
       "modDimHint": "Softer colors, easier on the eyes",
       "modContrastHint": "Stronger contrast for readability",
+      "previewOwn": "Looks great!",
+      "previewOther": "Check out the new theme",
       "themes": {
         "title": "Themes",
         "bundledTitle": "Built-in",
@@ -268,7 +270,11 @@
       "version": "Version",
       "reset": "Reset",
       "configUnavailable": "Configuration not available.",
-      "saveError": "Failed to save configuration"
+      "saveError": "Failed to save configuration",
+      "unsavedTitle": "Unsaved changes",
+      "unsavedHint": "Close settings without saving your changes?",
+      "unsavedDiscard": "Discard",
+      "unsavedKeep": "Keep editing"
     },
     "servers": {
       "title": "Servers",
@@ -337,6 +343,9 @@
     "back_to_login": "Back to login",
     "forgot_password": "Forgot password?",
     "check_spam": "Check your spam folder",
+    "server_unavailable": "Server unavailable",
+    "server_unavailable_hint": "Check your connection or switch to another server in settings",
+    "server_unavailable_action": "Settings",
     "placeholders": {
       "login": "Email or username",
       "password": "••••••••",

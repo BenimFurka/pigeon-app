@@ -7,6 +7,7 @@
     import MobileAttachmentPanel from '$lib/components/media/MobileAttachmentPanel.svelte';
     import GifPicker from '$lib/components/media/GifPicker.svelte';
     import EmojiPicker from '$lib/components/media/EmojiPicker.svelte';
+    import ComposerToolsPanel from '$lib/components/media/ComposerToolsPanel.svelte';
     import type { GifItem } from '$lib/types/models';
     import { _ } from 'svelte-i18n';
     import { config } from '$lib/config';
@@ -57,6 +58,8 @@
     let composerPending: PendingAttachment[] = [];
     let isSending = false;
     let mobileAttachOpen = false;
+    let mobileToolsOpen = false;
+    let mobileToolsTab: 'emoji' | 'gif' = 'emoji';
     let mobileAttachTab: 'media' | 'audio' | 'files' | undefined = undefined;
     let mobileSelection: { media: GalleryMediaItem[]; files: File[] } = { media: [], files: [] };
 
@@ -82,6 +85,7 @@
         || hasPermission(permissionsMask, Permission.SEND_DOCUMENTS);
     $: canSendGifs = hasPermission(permissionsMask, Permission.SEND_GIFS);
     $: mobileSelectionCount = mobileSelection.media.length + mobileSelection.files.length;
+    $: if (!isMobile && mobileToolsOpen) mobileToolsOpen = false;
 
     $: if (replyToMessage?.id != null && chatId != null && replyToMessage.chat_id === chatId) {
         draftReplyToId = replyToMessage.id;
@@ -94,6 +98,7 @@
             prevDraftKey = key;
             draftKey = key;
             mobileAttachOpen = false;
+            mobileToolsOpen = false;
             mobileAttachTab = undefined;
             mobileSelection = { media: [], files: [] };
             if (oldKey != null) {
@@ -525,6 +530,7 @@
     }
 
     function openAttachmentModal() {
+        mobileToolsOpen = false;
         const stored = draftKey != null ? getComposerDraft(draftKey) : undefined;
         if (stored) {
             const seen = new Set(composerPending.map((p) => p.id));
@@ -570,6 +576,30 @@
         queueMicrotask(() => editorComponent.focusEditor());
     }
 
+    function toggleMobileTools() {
+        if (mobileToolsOpen) {
+            mobileToolsOpen = false;
+            return;
+        }
+        mobileAttachOpen = false;
+        mobileToolsOpen = true;
+        editorComponent.blurEditor();
+    }
+
+    function closeMobileTools() {
+        mobileToolsOpen = false;
+    }
+
+    function handleMobileToolsEmojiSelect(event: CustomEvent<{ emoji: string }>) {
+        editorComponent.insertTextAtCursor(event.detail.emoji);
+        scheduleDraftSave();
+    }
+
+    function handleMobileToolsGifSelected(event: CustomEvent<{ gif: GifItem; media: UploadedMedia | null }>) {
+        mobileToolsOpen = false;
+        handleGifSelected(event);
+    }
+
     function handlePaste(event: ClipboardEvent) {
         const items = event.clipboardData?.items;
         if (!items) return;
@@ -585,6 +615,7 @@
 
         if (files.length > 0) {
             event.preventDefault();
+            mobileToolsOpen = false;
             if (galleryAttachCapable()) {
                 mobileAttachTab = 'files';
                 mobileSelection = { media: [], files };
@@ -690,8 +721,8 @@
         </button>
         {/if}
         
-        <div class="editor-wrapper">
-            
+        <div class="editor-wrapper" on:focusin={closeMobileTools}>
+
             <CodeMirrorEditor
                 hotkeyAction="send_message"
                 bind:this={editorComponent}
@@ -715,6 +746,19 @@
             </button>
         {/if}
 
+        {#if isMobile}
+            <button
+                class="icon-button"
+                class:active-tool={mobileToolsOpen}
+                on:click={toggleMobileTools}
+                aria-expanded={mobileToolsOpen}
+                title={$_('message_input.select_emoji')}
+                aria-label={$_('message_input.select_emoji')}
+                type="button"
+            >
+                <Smile size={18} />
+            </button>
+        {:else}
         <div class="gif-button-container">
             <button
                 bind:this={emojiButtonRef}
@@ -752,13 +796,13 @@
             {#if chatId}
                 <GifPicker
                     open={gifDropdownOpen}
-                    isMobile={isMobile}
                     triggerButton={gifButtonRef}
                     on:close={() => gifDropdownOpen = false}
                     on:selected={handleGifSelected}
                 />
             {/if}
         </div>
+        {/if}
         {/if}
 
         <button
@@ -777,6 +821,16 @@
             <Send size={18} />
         </button>
     </div>
+
+    {#if isMobile && mobileToolsOpen}
+        <ComposerToolsPanel
+            bind:activeTab={mobileToolsTab}
+            {canSendGifs}
+            gifEnabled={chatId != null}
+            on:emojiSelect={handleMobileToolsEmojiSelect}
+            on:gifSelected={handleMobileToolsGifSelected}
+        />
+    {/if}
 
     <AttachmentModal
         bind:this={attachmentModalComponent}
@@ -932,6 +986,7 @@
     }
 
     .icon-button:active:not(:disabled) { transform: scale(0.95); }
+    .icon-button.active-tool { opacity: 1; color: var(--color-accent); }
     .icon-button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
     
     .send-button {
