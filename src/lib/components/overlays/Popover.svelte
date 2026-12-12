@@ -20,6 +20,7 @@
     let entry: ModalEntry | null = null;
     let left = 0;
     let top = 0;
+    let resizeObserver: ResizeObserver | null = null;
 
     $: isTop = entry !== null && $modalStack.length > 0 && $modalStack[$modalStack.length - 1].id === entry.id;
 
@@ -102,6 +103,8 @@
         vv?.addEventListener('scroll', computePosition);
 
         return () => {
+            resizeObserver?.disconnect();
+            resizeObserver = null;
             window.removeEventListener('keydown', handleKeydown);
             document.removeEventListener('mousedown', handlePointerDown, true);
             document.removeEventListener('touchstart', handlePointerDown, true);
@@ -112,6 +115,15 @@
             if (entry) modalStackActions.close(entry.id);
         };
     });
+
+    function observeResize(el: HTMLElement) {
+        if (typeof ResizeObserver === 'undefined') return;
+        resizeObserver?.disconnect();
+        resizeObserver = new ResizeObserver(() => computePosition());
+        resizeObserver.observe(el);
+    }
+
+    $: if (popoverEl) observeResize(popoverEl);
 
     $: if (open && popoverEl) {
         void tick().then(computePosition);

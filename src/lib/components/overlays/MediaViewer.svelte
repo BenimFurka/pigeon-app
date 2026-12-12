@@ -182,12 +182,13 @@
         };
 
         const handleGlobalContextmenu = (e: MouseEvent) => {
-            if (open && isTop) {
-                e.preventDefault();
-                e.stopPropagation();
-                e.stopImmediatePropagation();
-                return false;
-            }
+            if (!open || !isTop) return;
+            const target = e.target as Element | null;
+            if (target?.closest('.media-image, .media-video')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            return false;
         };
 
         const handleGlobalKeydown = (e: KeyboardEvent) => {

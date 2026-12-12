@@ -27,12 +27,15 @@
     let error: string | null = null;
     let blobUrl: string | null = null;
     let thumbnailBlobUrl: string | null = null;
+    let mounted = false;
+    let lastMediaKey: string | null = null;
 
     // Computed values
     $: mediaUrl = toAbsoluteMediaUrl(getMediaFileUrl(media));
     $: displayUrl = blobUrl || mediaUrl;
     $: thumbnailPath = getMediaThumbnailUrl(media);
     $: thumbnailUrl = thumbnailBlobUrl || (thumbnailPath ? toAbsoluteMediaUrl(thumbnailPath) : null);
+    $: mediaKey = `${media.type}|${getMediaFileUrl(media)}|${getMediaThumbnailUrl(media) ?? ''}`;
     let coverErrorUrl: string | null = null;
     $: showThumbnail = Boolean(thumbnailUrl && coverErrorUrl !== thumbnailUrl);
     $: isMediaFile = isVisualMedia(media.type);
@@ -197,6 +200,19 @@
         dispatch('loaded', { media });
     }
 
+    async function refreshMedia() {
+        try {
+            if (thumbnailPath) {
+                thumbnailBlobUrl = await resolveMediaUrl(thumbnailPath);
+            }
+            if (isMediaFile) {
+                blobUrl = await resolveMediaUrl(getMediaFileUrl(media));
+            }
+        } catch {
+            // Оставляем ранее загруженное медиа.
+        }
+    }
+
     function handleError(err: unknown) {
         loadState = 'error';
         error = apiErrorText(err, 'attachment_item.load_error');
@@ -217,8 +233,15 @@
 
     // Lifecycle hooks
     onMount(() => {
+        mounted = true;
+        lastMediaKey = mediaKey;
         loadMedia();
     });
+
+    $: if (mounted && mediaKey !== lastMediaKey) {
+        lastMediaKey = mediaKey;
+        void refreshMedia();
+    }
 
     $: title = getMediaTitle(media);
     $: subtitle = getMediaSubtitle(media);
@@ -227,7 +250,7 @@
     let lastFullMediaSrc: string | null = null;
     $: if (displayUrl !== lastFullMediaSrc) {
         lastFullMediaSrc = displayUrl;
-        fullMediaLoaded = false;
+        if (loadState !== 'loaded') fullMediaLoaded = false;
     }
 </script>
 

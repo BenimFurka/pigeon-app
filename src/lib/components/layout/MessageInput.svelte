@@ -569,11 +569,8 @@
     }
 
     function handleEmojiSelect(event: CustomEvent<{ emoji: string }>) {
-        currentMarkdown += event.detail.emoji;
-        editorComponent.setEditorMarkdown(currentMarkdown);
+        editorComponent.insertTextAtCursor(event.detail.emoji);
         scheduleDraftSave();
-        emojiPickerOpen = false;
-        queueMicrotask(() => editorComponent.focusEditor());
     }
 
     function toggleMobileTools() {
@@ -774,6 +771,7 @@
                 open={emojiPickerOpen}
                 isMobile={isMobile}
                 triggerButton={emojiButtonRef}
+                closeOnSelect={false}
                 on:close={() => (emojiPickerOpen = false)}
                 on:select={handleEmojiSelect}
             />

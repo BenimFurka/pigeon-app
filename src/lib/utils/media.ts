@@ -607,12 +607,60 @@ export function createPendingAttachment(file: File): import('$lib/types/models')
     ? crypto.randomUUID()
     : `att-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+  const localMedia = buildLocalMedia(file, localUrl);
+  void fillLocalMediaDimensions(localMedia);
+
   return {
     id,
     file,
     previewUrl,
-    localMedia: buildLocalMedia(file, localUrl),
+    localMedia,
   };
+}
+
+function probeImageDimensions(url: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    img.onerror = () => reject(new Error('Failed to load image'));
+    img.src = url;
+  });
+}
+
+function probeVideoDimensions(url: string): Promise<{ width: number; height: number; duration: number | null }> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      const duration = Number.isFinite(video.duration) ? video.duration : null;
+      const result = { width: video.videoWidth, height: video.videoHeight, duration };
+      video.removeAttribute('src');
+      video.load();
+      resolve(result);
+    };
+    video.onerror = () => reject(new Error('Failed to load video metadata'));
+    video.src = url;
+  });
+}
+
+export async function fillLocalMediaDimensions(media: MessageMedia): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const target = media as Extract<MessageMedia, { width: number }> & { duration?: number | null };
+  if (target.width && target.height) return;
+
+  try {
+    if (media.type === 'Photo' || media.type === 'Gif') {
+      const dims = await probeImageDimensions(media.file_url);
+      target.width = dims.width;
+      target.height = dims.height;
+    } else if (media.type === 'Video') {
+      const dims = await probeVideoDimensions(media.file_url);
+      target.width = dims.width;
+      target.height = dims.height;
+      if (target.duration == null) target.duration = dims.duration;
+    }
+  } catch {
+  }
 }
 
 export async function createPendingAttachmentFromUrl(
