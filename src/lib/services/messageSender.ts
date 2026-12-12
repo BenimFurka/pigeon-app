@@ -5,7 +5,8 @@ import { apiErrorText } from '$lib/errors';
 import { get } from 'svelte/store';
 import { t } from 'svelte-i18n';
 import type { MessageMedia, OutboundMedia, PendingAttachment } from '$lib/types/models';
-import { disposePendingAttachments, toOutboundMediaList } from '$lib/utils/media';
+import { disposePendingAttachments, fillLocalMediaDimensions, getMediaFileUrl, getMediaThumbnailUrl, toOutboundMediaList } from '$lib/utils/media';
+import { prefetchMedia } from '$lib/media-cache';
 import {
     adoptOwner,
     enqueue,
@@ -129,6 +130,14 @@ async function attemptSend(
             }
             serverMedia = [...serverMedia, ...uploaded];
             updateEntry(clientId, { serverMedia, pendingUploaded: true });
+
+            if (uploaded.length > 0) {
+                void prefetchMedia(
+                    uploaded
+                        .flatMap((m) => [getMediaFileUrl(m), getMediaThumbnailUrl(m)])
+                        .filter((url): url is string => Boolean(url))
+                );
+            }
         }
 
         if (entry.extraMedia?.length) {
@@ -186,6 +195,8 @@ export async function sendMessageWithAttachments(params: {
         ...pending.map((p) => p.localMedia),
         ...(extraMedia ?? []),
     ];
+
+    await Promise.all(localMedia.map((media) => fillLocalMediaDimensions(media)));
 
     const clientId = session.addOptimisticMessage(chatId, content, {
         reply_to: replyTo,

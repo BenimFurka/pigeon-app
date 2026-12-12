@@ -1,6 +1,6 @@
 import { derived, writable, type Readable } from 'svelte/store';
 
-export const SEARCH_MIN_LENGTH = 2;
+export const SEARCH_MIN_LENGTH = 1;
 
 export type SearchTab = 'all' | 'chats' | 'users' | 'messages';
 export const SEARCH_TABS: SearchTab[] = ['all', 'chats', 'users', 'messages'];

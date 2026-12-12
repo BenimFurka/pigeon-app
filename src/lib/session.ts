@@ -3,8 +3,9 @@ import { loggedIn, refreshTokens, shouldRefreshTokens, authNetworkDegraded } fro
 import { typing } from '$lib/stores/typing';
 import { presence } from '$lib/stores/presence';
 import { reactions } from '$lib/stores/reactions';
-import { setReadUpTo, setAllRead } from '$lib/stores/readReceipts';
+import { setReadUpTo } from '$lib/stores/readReceipts';
 import { activeChatId } from '$lib/stores/activeChat';
+import { pageActive } from '$lib/stores/pageActivity';
 import { wsService, type ConnectionStatus } from '$lib/ws-service';
 import type { ServerMessage } from '$lib/types/websocket';
 import type { Message as ChatMessage, ChatPreview, Chat, PollMedia } from '$lib/types/models';
@@ -39,6 +40,7 @@ export class Session {
     private loggedInUnsubscribe: (() => void) | null = null;
     private messageUnsubscribers: (() => void)[] = [];
     private statusUnsubscriber: (() => void) | null = null;
+    private pendingViews = new Map<number, number>();
 
     private constructor() {}
 
@@ -232,18 +234,38 @@ export class Session {
         const candidateClientId =
             confirmedClientId ?? ((candidate as any)?.clientId as string | undefined);
 
+        const pendingViews = this.pendingViews.get(serverMsg.id);
+        const messageWithViews = pendingViews != null
+            ? { ...serverMsg, views_count: Math.max(serverMsg.views_count ?? 0, pendingViews) }
+            : serverMsg;
+        this.pendingViews.delete(serverMsg.id);
+
         this.updateMessageList(chatId, (prev) => {
+            const previousSameId = prev.find((m) => m.id === messageWithViews.id);
+            const withoutSameId = prev.filter((m) => m.id !== messageWithViews.id);
             const optimistic = candidateClientId
-                ? prev.find((m) => (m as any).clientId === candidateClientId)
+                ? withoutSameId.find((m) => (m as any).clientId === candidateClientId)
                 : null;
             if (optimistic) {
-                const rest = prev.filter((m) => m !== optimistic);
-                const merged = { ...serverMsg, status: 'sent' as const };
+                const rest = withoutSameId.filter((m) => m !== optimistic);
+                const merged: ChatMessage = {
+                    ...messageWithViews,
+                    status: 'sent' as const,
+                    views_count: Math.max(messageWithViews.views_count ?? 0, optimistic.views_count ?? 0),
+                    ...(optimistic.clientId ? { clientId: optimistic.clientId } : {}),
+                };
                 return [...rest, merged].sort(
                     (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
                 );
             }
-            return [...prev, serverMsg].sort(
+            const settled: ChatMessage = {
+                ...messageWithViews,
+                views_count: Math.max(messageWithViews.views_count ?? 0, previousSameId?.views_count ?? 0),
+                ...(previousSameId?.clientId && !messageWithViews.clientId
+                    ? { clientId: previousSameId.clientId }
+                    : {})
+            };
+            return [...withoutSameId, settled].sort(
                 (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
             );
         });
@@ -252,7 +274,7 @@ export class Session {
             confirmEntry(candidateClientId);
         }
 
-        this.updateChatListWithMessage(chatId, serverMsg);
+        this.updateChatListWithMessage(chatId, messageWithViews);
         if (myId != null && serverMsg.sender_id !== myId) {
             this.showNotificationIfNeeded(chatId, serverMsg);
         }
@@ -469,7 +491,11 @@ export class Session {
     private handleAllMessagesRead(data: { chat_id: number; user_id: number }): void {
         const me = this.getCurrentUserId();
         if (me != null && data.user_id !== me) {
-            setAllRead(data.chat_id);
+            const messages = queryClient.getQueryData<ChatMessage[]>(messageKeys.list(data.chat_id));
+            const lastId = messages?.reduce((max, m) => (m.id > max ? m.id : max), 0) ?? 0;
+            if (lastId > 0) {
+                setReadUpTo(data.chat_id, lastId);
+            }
         }
     }
 
@@ -486,10 +512,14 @@ export class Session {
         const key = messageKeys.list(chatId);
         const messages = queryClient.getQueryData<ChatMessage[]>(key);
 
+        const prevPending = this.pendingViews.get(messageId) ?? 0;
+        if (viewsCount > prevPending) this.pendingViews.set(messageId, viewsCount);
+
         if (messages?.some((m) => m.id === messageId)) {
+            this.pendingViews.delete(messageId);
             queryClient.setQueryData<ChatMessage[]>(
                 key,
-                messages.map((m) => (m.id === messageId ? { ...m, views_count: viewsCount } : m))
+                messages.map((m) => (m.id === messageId ? { ...m, views_count: Math.max(m.views_count ?? 0, viewsCount) } : m))
             );
         }
 
@@ -710,8 +740,10 @@ export class Session {
             }
 
             const me = this.getCurrentUserId();
-            const isFromOther = me != null && (lastMessage as any)?.sender_id !== me;
-            const isActiveChat = Number(chatId) === Number(get(activeChatId));
+            const lastSenderId = (lastMessage as any)?.sender_id as number | undefined;
+            const isFromOther = me != null && lastSenderId !== me;
+            const isOwnMessage = me != null && lastSenderId === me;
+            const isActiveChat = Number(chatId) === Number(get(activeChatId)) && get(pageActive);
             const prevUnread = typeof chats[index].unread_count === 'number' ? chats[index].unread_count : 0;
             const newUnread = isFromOther && !isActiveChat ? prevUnread + 1 : isActiveChat ? 0 : prevUnread;
 
@@ -721,7 +753,7 @@ export class Session {
                 last_user: resolvedLastUser,
                 updated_at: (lastMessage as any)?.edited_at ?? lastMessage.created_at,
                 unread_count: newUnread,
-                ...(isActiveChat
+                ...(isOwnMessage && isActiveChat
                     ? { last_read_message_id: (lastMessage as any)?.id ?? chats[index].last_read_message_id }
                     : {})
             };

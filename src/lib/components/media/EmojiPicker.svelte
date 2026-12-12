@@ -1,7 +1,7 @@
 <!-- TODO: -->
 <script lang="ts">
 
-    import { createEventDispatcher } from 'svelte';
+    import { createEventDispatcher, tick } from 'svelte';
     import { Search, X } from 'lucide-svelte';
     import { _ } from 'svelte-i18n';
     import Popover from '$lib/components/overlays/Popover.svelte';
@@ -11,6 +11,7 @@
     export let triggerButton: HTMLButtonElement | null = null;
     export let asPopover: boolean = true;
     export let inline: boolean = false;
+    export let closeOnSelect: boolean = true;
 
     const dispatch = createEventDispatcher<{
         close: void;
@@ -104,15 +105,23 @@
 
     let search = '';
     let activeCategory = EMOJI_CATEGORIES[0].id;
+    let gridElement: HTMLDivElement | undefined;
     
 
     $: displayEmojis = search.trim()
         ? EMOJI_CATEGORIES.flatMap((c) => c.emojis).filter((e, i, arr) => arr.indexOf(e) === i)
         : (EMOJI_CATEGORIES.find((c) => c.id === activeCategory)?.emojis ?? []);
 
+    function selectCategory(id: string) {
+        activeCategory = id;
+        void tick().then(() => {
+            if (gridElement) gridElement.scrollTop = 0;
+        });
+    }
+
     function select(emoji: string) {
         dispatch('select', { emoji });
-        if (!inline) dispatch('close');
+        if (closeOnSelect && !inline) dispatch('close');
     }
 
     function close() {
@@ -158,7 +167,7 @@
                         type="button"
                         class="cat-btn"
                         class:active={activeCategory === cat.id}
-                        on:click={() => (activeCategory = cat.id)}
+                        on:click={() => selectCategory(cat.id)}
                         title={$_(cat.labelKey)}
                     >
                         {cat.emojis[0]}
@@ -167,7 +176,7 @@
             </div>
         {/if}
 
-        <div class="emoji-grid">
+        <div class="emoji-grid" bind:this={gridElement}>
             {#each displayEmojis as emoji}
                 <button type="button" class="emoji-btn" on:click={() => select(emoji)}>
                     {emoji}
@@ -208,7 +217,7 @@
                         type="button"
                         class="cat-btn"
                         class:active={activeCategory === cat.id}
-                        on:click={() => (activeCategory = cat.id)}
+                        on:click={() => selectCategory(cat.id)}
                         title={$_(cat.labelKey)}
                     >
                         {cat.emojis[0]}
@@ -217,7 +226,7 @@
             </div>
         {/if}
 
-        <div class="emoji-grid">
+        <div class="emoji-grid" bind:this={gridElement}>
             {#each displayEmojis as emoji}
                 <button type="button" class="emoji-btn" on:click={() => select(emoji)}>
                     {emoji}
@@ -236,7 +245,8 @@
         box-shadow: 0 8px 32px var(--shadow-color-strong);
         width: 320px;
         max-width: calc(100vw - 16px);
-        max-height: 380px;
+        height: 380px;
+        max-height: calc(100vh - 16px);
         display: flex;
         flex-direction: column;
         overflow: hidden;
@@ -266,6 +276,7 @@
         gap: 8px;
         padding: 8px;
         border-bottom: 1px solid var(--color-border);
+        flex-shrink: 0;
     }
 
     .search-wrap {
@@ -318,6 +329,7 @@
         overflow-x: auto;
         overflow-y: hidden;
         scrollbar-width: none;
+        flex-shrink: 0;
     }
 
     .categories::-webkit-scrollbar {
@@ -358,6 +370,8 @@
         padding: 8px;
         overflow-y: auto;
         flex: 1;
+        min-height: 0;
+        align-content: start;
     }
 
     .emoji-btn {

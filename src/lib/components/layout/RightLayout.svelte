@@ -48,6 +48,7 @@
     import { fetchMessagesAround, messageKeys } from '$lib/queries/messages';
     import { deleteDraft } from '$lib/queries/drafts';
     import { draftKeyFor } from '$lib/stores/drafts';
+    import { pageActive } from '$lib/stores/pageActivity';
     import type { Message } from '$lib/types/models';
 
     // Props
@@ -325,7 +326,7 @@
         onBack();
     }
 
-    $: if (selectedChat?.id != null && selectedChat.id > 0) {
+    $: if (selectedChat?.id != null && selectedChat.id > 0 && $pageActive) {
         updateChatUnreadCount(selectedChat.id, 0);
     }
 
@@ -534,6 +535,19 @@
             };
             return next;
         });
+
+        if (selectedChat && Number(selectedChat.id) === Number(chatId)) {
+            const nextLastRead = lastReadMessageId
+                ? Math.max(selectedChat.last_read_message_id ?? 0, lastReadMessageId)
+                : selectedChat.last_read_message_id;
+            if (selectedChat.unread_count !== unreadCount || selectedChat.last_read_message_id !== nextLastRead) {
+                selectedChat = {
+                    ...selectedChat,
+                    unread_count: unreadCount,
+                    ...(nextLastRead != null ? { last_read_message_id: nextLastRead } : {})
+                };
+            }
+        }
     }
 
     async function sendEphemeralMessage(

@@ -451,8 +451,7 @@
     }
     
     .chat-status.typing {
-        color: var(--color-accent);
-        font-style: italic;
+        color: var(--color-text-muted);
         font-size: 0.75rem;
         opacity: 0.8;
         animation: fadeInOut 1.5s ease-in-out infinite;

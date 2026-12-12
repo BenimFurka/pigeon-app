@@ -3,6 +3,7 @@ import { derived, get, type Readable } from 'svelte/store';
 import { makeRequest } from '$lib/api';
 import type { ChatPreview, Message, UserPublic } from '$lib/types/models';
 import { loggedIn } from '$lib/stores/auth';
+import { SEARCH_MIN_LENGTH } from '$lib/stores/searchQuery';
 
 export interface SearchTotals {
   users: number;
@@ -52,7 +53,7 @@ export function useSearch(
     const limit = opts?.limit;
     const offset = opts?.offset ?? 0;
     const chatId = opts?.chatId ?? null;
-    const enabled = (opts?.enabled ?? true) && term.length >= 2 && get(loggedIn);
+    const enabled = (opts?.enabled ?? true) && term.length >= SEARCH_MIN_LENGTH && get(loggedIn);
 
     return {
       queryKey: searchKeys.params(term || '', scope, limit, chatId, offset),

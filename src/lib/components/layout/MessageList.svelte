@@ -14,6 +14,7 @@
     import { wsService } from '$lib/ws-service';
     import { isMostlyVisible } from '$lib/utils/visibility';
     import { clampScrollTop, resolveHeightShift } from '$lib/utils/chatbarScroll';
+    import { pageActive } from '$lib/stores/pageActivity';
     import { _, format } from 'svelte-i18n';
 
     import { apiErrorText } from '$lib/errors';    
@@ -47,8 +48,10 @@
     let messagesContainer: HTMLDivElement | undefined;
     let replyToMap: Map<number, MessageType> = new Map();
     const loadedChats = new Set<number>();
-    let markReadThrottle: ReturnType<typeof setTimeout> | null = null;
     let lastMarkReadMessageId = 0;
+    let lastNewestMessageId = 0;
+    let markReadTimer: ReturnType<typeof setTimeout> | null = null;
+    let markReadPending = false;
     const viewedMessageIds = new Map<number, Set<number>>();
     let isLoadingOlder = false;
     let hasMoreOlder = true;
@@ -126,6 +129,7 @@
             replyToMap = new Map();
             lastMessageCount = 0;
             lastMarkReadMessageId = 0;
+            lastNewestMessageId = 0;
             floatingDate = null;
             lastScrollTopForDate = 0;
             const switchedFromChatId = chatId;
@@ -145,6 +149,8 @@
                     if (msg.id !== prev.id) return true;
                     if (msg.content !== prev.content) return true;
                     if (msg.edited_at !== prev.edited_at) return true;
+                    if ((msg.views_count ?? 0) !== (prev.views_count ?? 0)) return true;
+                    if ((msg as any).status !== (prev as any).status) return true;
                     if ((msg.reactions?.length ?? 0) !== (prev.reactions?.length ?? 0)) return true;
                     const mLen = msg.media?.length ?? 0;
                     const pLen = prev.media?.length ?? 0;
@@ -189,8 +195,17 @@
         if (messageList.length > lastMessageCount && lastMessageCount > 0 && isUserAtBottom && !isJumping) {
             setTimeout(() => scrollToBottom('new messages'), 0);
         }
+        if (messageList.length > lastMessageCount && lastMessageCount > 0) {
+            scheduleMarkRead(0);
+        }
 
         lastMessageCount = messageList.length;
+
+        const newestId = messageList.length ? messageList[messageList.length - 1].id : 0;
+        if (newestId > lastNewestMessageId) {
+            if (lastNewestMessageId > 0) scheduleMarkRead(0);
+            lastNewestMessageId = newestId;
+        }
 
         messageList.forEach(msg => {
             if (msg.reply_to_message_id && !replyToMap.has(msg.reply_to_message_id)) {
@@ -209,11 +224,7 @@
             didInitialScroll = true;
             const firstUnreadId = getFirstUnreadMessageId();
             setTimeout(() => scrollToInitialPosition(firstUnreadId), 0);
-            const lastId = messageList[messageList.length - 1]?.id;
-            if (chatId && typeof lastId === 'number' && lastId > 0) {
-                setTimeout(() => sendMarkAsRead(lastId), 300);
-            }
-            setTimeout(() => sendVisibleViews(), 350);
+            setTimeout(() => scheduleMarkRead(0), 300);
         }
 
         if (chatId && !loadedChats.has(chatId) && !($messagesQuery?.isLoading)) {
@@ -224,6 +235,10 @@
                 } catch {  }
             })();
         }
+    }
+
+    $: if ($pageActive && didInitialScroll && chatId) {
+        scheduleMarkRead(50);
     }
 
 
@@ -449,6 +464,40 @@
         }
     }
 
+    function scheduleMarkRead(delay: number = MARK_READ_THROTTLE_MS) {
+        if (markReadTimer) {
+            markReadPending = true;
+            return;
+        }
+        markReadTimer = setTimeout(() => {
+            markReadTimer = null;
+            markVisibleAsRead();
+            if (markReadPending) {
+                markReadPending = false;
+                scheduleMarkRead(delay);
+            }
+        }, delay);
+    }
+
+    function markVisibleAsRead() {
+        if (!$pageActive) return;
+        const container = messagesContainer;
+        if (!container || !chatId) return;
+
+        const bounds = container.getBoundingClientRect();
+        let bestId = 0;
+        container.querySelectorAll('[data-message-id]').forEach((el) => {
+            const node = el as HTMLElement;
+            const id = parseInt(node.dataset.messageId || '0', 10);
+            if (!id || id < 0) return;
+            if (!isMostlyVisible(node.getBoundingClientRect(), bounds)) return;
+            bestId = Math.max(bestId, id);
+        });
+
+        if (bestId > 0) sendMarkAsRead(bestId);
+        sendVisibleViews();
+    }
+
     function sendMarkAsRead(messageId: number) {
         if (!chatId || messageId <= lastMarkReadMessageId) return;
         lastMarkReadMessageId = messageId;
@@ -492,24 +541,7 @@
             void loadNewerMessages();
         }
 
-        if (markReadThrottle) return;
-        markReadThrottle = setTimeout(() => {
-            markReadThrottle = null;
-            const container = messagesContainer as HTMLDivElement | undefined;
-            if (!container || messageList.length === 0) return;
-            const rect = container.getBoundingClientRect();
-            const bottom = rect.bottom - 80;
-            let bestId = 0;
-            const nodes = container.querySelectorAll('[data-message-id]');
-            nodes.forEach((el) => {
-                const id = parseInt((el as HTMLElement).dataset.messageId || '0', 10);
-                if (!id || id < 0) return;
-                const r = (el as HTMLElement).getBoundingClientRect();
-                if (r.top <= bottom) bestId = Math.max(bestId, id);
-            });
-            if (bestId > 0) sendMarkAsRead(bestId);
-            sendVisibleViews();
-        }, MARK_READ_THROTTLE_MS);
+        scheduleMarkRead();
     }
     
     function updateFloatingDate() {

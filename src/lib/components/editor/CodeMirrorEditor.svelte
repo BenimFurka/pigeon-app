@@ -5,7 +5,7 @@
     import { onMount, onDestroy, createEventDispatcher } from 'svelte';
     import { EditorView, keymap, highlightActiveLine, lineNumbers, ViewPlugin, WidgetType, Decoration } from '@codemirror/view';
     import type { DecorationSet, ViewUpdate } from '@codemirror/view';
-    import { EditorState } from '@codemirror/state';
+    import { EditorState, Prec } from '@codemirror/state';
     import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
     import { markdown } from '@codemirror/lang-markdown';
     import { GFM } from '@lezer/markdown';
@@ -15,7 +15,7 @@
 
     import { spoilerExtension, underlineExtension, inlineMathExtension } from '$lib/editor/markdown-extensions';
     import { markdownLivePreview, markdownBlockPreview } from '$lib/editor/markdown-live-preview';
-    import { mentionExtension, mentionCandidates, wasMentionKeyHandled, registerMentionEditor, unregisterMentionEditor, type MentionCandidate } from '$lib/editor/mention';
+    import { mentionExtension, mentionCandidates, mentionQuery, wasMentionKeyHandled, registerMentionEditor, unregisterMentionEditor, type MentionCandidate } from '$lib/editor/mention';
     import MentionPopup from '$lib/components/editor/MentionPopup.svelte';
     import { insertTable, reformatTable, addTableRow, removeTableRow, addTableColumn, removeTableColumn } from '$lib/editor/markdown-table';
     import { type HotkeyAction, hotkeys, matchesHotkey } from '$lib/stores/hotkeys';
@@ -143,6 +143,7 @@
     export function insertUnderline() { insertMarkdownSyntax('++', '++'); }
 
     function handleWrapperKeydown(event: KeyboardEvent) {
+        if (event.defaultPrevented) return;
         if (event.isComposing) return;
         if (wasMentionKeyHandled()) return;
 
@@ -154,6 +155,23 @@
             dispatch('submit');
         }
     }
+
+    const submitKeyHandler = EditorView.domEventHandlers({
+        keydown: (event) => {
+            if (event.isComposing) return false;
+            if ($mentionQuery) return false;
+            if (wasMentionKeyHandled()) return false;
+
+            const bindingHasModifiers = Boolean(sendKeyBinding.ctrl || sendKeyBinding.alt || sendKeyBinding.meta || sendKeyBinding.shift);
+            if (coarsePointer && !bindingHasModifiers) return false;
+
+            if (!matchesHotkey(event, sendKeyBinding)) return false;
+
+            event.preventDefault();
+            dispatch('submit');
+            return true;
+        }
+    });
 
     const tableAutoFormat = EditorView.updateListener.of((update) => {
         if (!update.selectionSet && !update.docChanged) return;
@@ -319,7 +337,6 @@
             '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'var(--color-accent-soft) !important' },
             '.cm-placeholder': {
                 color: 'var(--color-text-muted)',
-                fontStyle: 'italic',
                 display: 'inline-block',
                 maxWidth: '100%',
                 whiteSpace: 'nowrap',
@@ -440,6 +457,7 @@
         });
 
         const extensions = [
+            Prec.highest(submitKeyHandler),
             history(), highlightActiveLine(), keymap.of([...defaultKeymap, ...historyKeymap]),
             markdown({ extensions: [GFM, spoilerExtension, underlineExtension, inlineMathExtension] }),
             syntaxHighlighting(markdownHighlighting), placeholderExtension(placeholder), updateListener,

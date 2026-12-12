@@ -60,7 +60,7 @@
     }
 </script>
 
-<div class="search-input" class:loading class:disabled>
+<div class="search-input {loading ? 'is-loading' : ''}" class:disabled>
     <span class="search-icon" aria-hidden="true">
         {#if loading}
             <LoaderCircle size={18} class="spinner" />
